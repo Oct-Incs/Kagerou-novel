@@ -16,6 +16,7 @@
   repeat_ngram: {n: 長さ, min: 回数}   反復フレーズの検出
   anachronisms: {語: "理由→代替"}      時代に合わない語。1回でも ERROR（時代考証）
   period_watch: {語: "確認の観点"}     時代考証で要確認の語。出たら WARN（文脈で判断）
+  glorify_words: [...]                 美化の常套句。地の文（「」の外）に出たら WARN
 """
 import argparse
 import json
@@ -102,6 +103,12 @@ def main():
             c = flat.count(w)
             if c:
                 warns.append(f"時代考証・要確認「{w}」{c}回：{why}")
+
+        narr = re.sub(r"「[^」]*」", "", flat)
+        for w in cfg.get("glorify_words", []):
+            c = narr.count(w)
+            if c:
+                warns.append(f"美化の常套句（地の文）「{w}」{c}回：drama §戦の実相 4-1")
 
         for pat, mx in cfg.get("narration_patterns", {}).items():
             c = len(re.findall(pat, body, flags=re.M))
