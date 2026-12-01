@@ -3,6 +3,7 @@
 
 使い方:
   python3 core/scripts/notion_diff.py works/<slug> <epNNN> <NotionページID> [<epNNN> <ID> ...]
+  python3 core/scripts/notion_diff.py works/<slug> --all   （PROGRESS.md の掲載済み全話）
 環境変数 NOTION_TOKEN が必要。差分は「- drafts / + Notion」の段落単位で出る。
 Notion 側が正（WORK.md）なので、出た差分は drafts に取り込む。
 """
@@ -31,6 +32,11 @@ def draft(path):
     return [p.strip() for p in t.split("\n") if p.strip()]
 
 work = sys.argv[1]; args = sys.argv[2:]
+if args == ["--all"]:  # PROGRESS.md に記録した掲載済みの全話
+    args = []
+    for line in open(f"{work}/PROGRESS.md", encoding="utf-8"):
+        m = re.match(r"\| (\d{3}) \|.*notion\.com/p/([0-9a-f]{32})", line)
+        if m: args += [f"ep{m.group(1)}", m.group(2)]
 for ep, pid in zip(args[::2], args[1::2]):
     a = draft(f"{work}/drafts/{ep}.md"); b = fetch(pid)
     print(f"===== {ep}  drafts={len(a)} notion={len(b)}")

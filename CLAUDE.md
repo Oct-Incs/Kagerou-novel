@@ -12,7 +12,7 @@
 3. active 作品の `WORK.md`
 4. active 作品の `PROGRESS.md` と `bible/cast/INDEX.md`（人物索引）
 5. **設計書を書くとき**：`bible/` の drama・style・master-plan（当該話の行）・ledger（未回収）・period（該当節）と、その話に出る人物の `bible/cast/<名前>.md`。`canon.md`・`consultations.md` は保管庫なので、必要な項目だけ検索して読む
-6. **本文を書くとき**：設計書と、`python3 core/scripts/pack.py works/<slug> epNNN` の読み込みパック（設計書 §0 に挙げた人物カード・台帳の行・時代考証の節）。それ以外の人物の情報は読まない（取り違えの元）
+6. **本文を書くとき**：設計書、`bible/recap.md`（改稿版ダイジェスト）の直前2話、直前1話の本文の結びの場面、`python3 core/scripts/pack.py works/<slug> epNNN` の読み込みパック（設計書 §0 に挙げた人物カード・台帳の行・時代考証の節）。それ以外の人物の情報は読まない（取り違えの元）
 - **人物の「今の正」は人物カードだけ**に置く（`bible/cast/README.md`）。時代考証の `bible/period.md` は、設計書・本文・Notion 見直しのたびに必ず照らす
 
 ## 優先順位
