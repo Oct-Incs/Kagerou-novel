@@ -60,6 +60,7 @@ Step1 読む → Step2 設計書 → [相談ゲート] → Step3 本文 → Step
 - `bible/master-plan.md` の当該話の割り当て
 - 関連する `notes/`（原ログ内の考証・分析）
 - 作品に時代考証の台帳（`bible/period.md` など）があれば、当該話に出る船・海・産物・通貨・食・年表の行
+- 作品に人物カード（`bible/cast/`）があれば、索引と、当該話に出る人物のカードだけ。設計書の §0 に読み込み一覧を書き、本文の前に `core/scripts/pack.py` でまとめて読む
 
 #### Step2 設計書 `plans/epNNN.md`
 `core/templates/plan.md` の書式で書く。最低限、次を決める。

@@ -19,7 +19,10 @@ def fetch(pid):
             paras.append("".join(x["plain_text"] for x in rt) if rt is not None else f"[{b['type']}]")
         if not d.get("has_more"): break
         cur = d["next_cursor"]
-    return [p.strip() for p in paras if p.strip()]
+    return [norm(p) for p in paras if p.strip()]
+
+def norm(s):
+    return re.sub(r"｜([^《\n]+)《[^》\n]+》", r"\1", s).strip()
 
 def draft(path):
     t = open(path, encoding="utf-8").read()
