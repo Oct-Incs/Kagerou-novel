@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Notion に掲載した本文と drafts/ の差分（ユーザーの手直し）を出す。
+
+使い方:
+  python3 core/scripts/notion_diff.py works/<slug> <epNNN> <NotionページID> [<epNNN> <ID> ...]
+環境変数 NOTION_TOKEN が必要。差分は「- drafts / + Notion」の段落単位で出る。
+Notion 側が正（WORK.md）なので、出た差分は drafts に取り込む。
+"""
+import difflib, json, os, re, sys, urllib.request
+
+def fetch(pid):
+    tok = os.environ["NOTION_TOKEN"]; paras = []; cur = None
+    while True:
+        u = f"https://api.notion.com/v1/blocks/{pid}/children?page_size=100" + (f"&start_cursor={cur}" if cur else "")
+        r = urllib.request.Request(u, headers={"Authorization": "Bearer " + tok, "Notion-Version": "2022-06-28"})
+        d = json.load(urllib.request.urlopen(r, timeout=60))
+        for b in d["results"]:
+            rt = b.get(b["type"], {}).get("rich_text")
+            paras.append("".join(x["plain_text"] for x in rt) if rt is not None else f"[{b['type']}]")
+        if not d.get("has_more"): break
+        cur = d["next_cursor"]
+    return [p.strip() for p in paras if p.strip()]
+
+def draft(path):
+    t = open(path, encoding="utf-8").read()
+    t = re.sub(r"\A---\n.*?\n---\n", "", t, flags=re.S); t = re.sub(r"^#.*$", "", t, flags=re.M)
+    t = re.sub(r"｜([^《\n]+)《[^》\n]+》", r"\1", t)
+    return [p.strip() for p in t.split("\n") if p.strip()]
+
+work = sys.argv[1]; args = sys.argv[2:]
+for ep, pid in zip(args[::2], args[1::2]):
+    a = draft(f"{work}/drafts/{ep}.md"); b = fetch(pid)
+    print(f"===== {ep}  drafts={len(a)} notion={len(b)}")
+    for l in difflib.unified_diff(a, b, lineterm="", n=0):
+        if not l.startswith(("---", "+++")): print(l)
