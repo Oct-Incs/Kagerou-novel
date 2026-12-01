@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""承認済みの drafts/epNNN.md を Notion の「本文・進行」に新しいページとして掲載する。
+
+使い方:
+  python3 core/scripts/notion_publish.py works/<slug> epNNN <公開番号> <題名>
+環境変数 NOTION_TOKEN が要る。本文は前付け・見出しを除き、空行区切りの段落ごとに paragraph ブロックにする（ルビ記法はそのまま）。
+作成したページの URL を出力する。掲載後は notion_diff.py で一致を確かめる。
+"""
+import json, os, re, sys, urllib.request
+
+DB = "3ddebede-b2f0-81b9-85de-f310e034b728"   # 陽炎の藤君 - 本文・進行
+def api(method, url, body=None):
+    r = urllib.request.Request("https://api.notion.com/v1/" + url, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Authorization": "Bearer " + os.environ["NOTION_TOKEN"], "Notion-Version": "2022-06-28",
+                 "Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(r, timeout=60))
+
+work, ep, num, title = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+t = open(f"{work}/drafts/{ep}.md", encoding="utf-8").read()
+t = re.sub(r"\A---\n.*?\n---\n", "", t, flags=re.S); t = re.sub(r"^#.*$", "", t, flags=re.M)
+paras = [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]
+def block(s):
+    chunks = [s[i:i + 1900] for i in range(0, len(s), 1900)]
+    return {"object": "block", "type": "paragraph",
+            "paragraph": {"rich_text": [{"type": "text", "text": {"content": c}} for c in chunks]}}
+blocks = [block(p) for p in paras]
+page = api("POST", "pages", {
+    "parent": {"database_id": DB},
+    "properties": {
+        "Title": {"title": [{"text": {"content": f"第{num}話　{title}"}}]},
+        "Kind": {"select": {"name": "episode_final"}},
+        "Episode": {"number": num},
+        "DocKey": {"rich_text": [{"text": {"content": f"episodes/{num:03d}"}}]},
+    },
+    "children": blocks[:100]})
+for i in range(100, len(blocks), 100):
+    api("PATCH", f"blocks/{page['id']}/children", {"children": blocks[i:i + 100]})
+print(page["url"], len(blocks))
