@@ -17,6 +17,9 @@
   anachronisms: {語: "理由→代替"}      時代に合わない語。1回でも ERROR（時代考証）
   period_watch: {語: "確認の観点"}     時代考証で要確認の語。出たら WARN（文脈で判断）
   glorify_words: [...]                 美化の常套句。地の文（「」の外）に出たら WARN
+  term_rules: [{word, unless:[...], why}] 呼称などの誤り。行に unless の語がなければ ERROR（設計書にもかける）
+
+  --plan   設計書（plans/epNNN.md）に term_rules だけをかける。補正の記録の行（「→」を含む行）は除く
 """
 import argparse
 import json
@@ -57,6 +60,7 @@ def main():
     ap.add_argument("files", nargs="+")
     ap.add_argument("--work")
     ap.add_argument("--source", action="store_true")
+    ap.add_argument("--plan", action="store_true")
     a = ap.parse_args()
 
     cfg = json.loads((ROOT / "core/lint-default.json").read_text(encoding="utf-8"))
@@ -66,6 +70,22 @@ def main():
             cfg = merge(cfg, json.loads(wl.read_text(encoding="utf-8")))
 
     failed = False
+    if a.plan:
+        for f in a.files:
+            errs = []
+            for i, line in enumerate(Path(f).read_text(encoding="utf-8").splitlines(), 1):
+                if "→" in line:
+                    continue
+                for r in cfg.get("term_rules", []):
+                    if r["word"] in line and not any(u in line for u in r.get("unless", [])):
+                        errs.append(f"{i}行：「{r['word']}」：{r['why']}")
+            print(f"## {f}")
+            for e in errs:
+                print(f"- [ERROR] {e}")
+            if not errs:
+                print("- [INFO] 呼称の誤りなし")
+            failed = failed or bool(errs)
+        sys.exit(1 if failed else 0)
     for f in a.files:
         body = body_of(Path(f).read_text(encoding="utf-8"), a.source)
         flat = re.sub(r"\s", "", body)
@@ -93,6 +113,11 @@ def main():
             c = flat.count(w)
             if c > mx:
                 errs.append(f"「{w}」{c}回（上限 {mx}）")
+
+        for r in cfg.get("term_rules", []):
+            bad = [l for l in body.splitlines() if r["word"] in l and not any(u in l for u in r.get("unless", []))]
+            if bad:
+                errs.append(f"呼称「{r['word']}」{len(bad)}行：{r['why']}")
 
         for w, why in cfg.get("anachronisms", {}).items():
             c = flat.count(w)

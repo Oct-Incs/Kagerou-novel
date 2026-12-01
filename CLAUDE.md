@@ -33,6 +33,10 @@ python3 core/scripts/lint.py --source --work works/youen-no-fujigimi works/youen
 python3 core/scripts/new_work.py <slug>
 ```
 
+## 呼称（2026-12-01 ユーザー指示。最重要の推敲）
+- 兼定（土佐一条家）は「御所様」。「公方」は足利将軍だけ（canon K-03）。原文の「公方様」は必ず直す
+- 呼称の誤りは lint の `term_rules` で、本文（drafts）にも設計書（`--plan`）にも ERROR をかける。原文の台詞を設計書に引き写すときも補正してから書く
+
 ## 時代考証（2026-11-26 ユーザー指示）
 - 時代に合わない物・語・現象（江戸期の船型、後世の産物、海流・季節風の向きの誤りなど）を書かない
 - `lint.py` は作品の `lint.json` の `anachronisms` を1回でも ERROR、`period_watch` を WARN にする。根拠と代替は `bible/period.md`
