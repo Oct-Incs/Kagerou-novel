@@ -10,7 +10,8 @@
   python3 core/scripts/vocab.py works/<slug> --candidates FILE... > 候補.tsv
       未登録の語を、出現数と文脈つきで書き出す（語彙審査エージェントへ渡す）
   python3 core/scripts/vocab.py works/<slug> --merge 審査結果.tsv
-      審査済みの語を materials/語彙/一般語.tsv に足す（分野の語は 03_世界 のカードへ手で足す）
+      審査済みの語のうち、確度「確」で分類が一般のものだけを materials/語彙/一般語.tsv に足す。
+      確度「要」の語と、分野の語・固有名は足さずに「保留」として示す（推敲者が確かめ、03_世界・05_実体へ）
 
 登録簿の出所（すべて materials/。ここ以外に語の正は無い）:
   - 03_世界/*.md の「## 語彙」の表   | 語 | 判定 | 用法・代替 | 確度 |
@@ -206,19 +207,28 @@ def main():
         g = reg.m / "語彙/一般語.tsv"
         g.parent.mkdir(parents=True, exist_ok=True)
         have = set(reg.terms)
-        add = []
+        add, held = [], []
         for line in Path(a.merge).read_text(encoding="utf-8").splitlines():
             c = line.split("\t")
             if len(c) >= 2 and c[0] and not line.startswith("#") and c[0] != "語" and c[0] not in have:
                 if c[1] not in ("可", "条件", "不可"):
                     sys.exit(f"判定が不正：{line}")
-                add.append("\t".join((c + [""] * 5)[:5]))
+                c = (c + [""] * 5)[:5]
+                if c[3] != "確":
+                    held.append(f"{c[0]}（確度 {c[3] or '空'}）：一般語に入れない。推敲者が確かめ、必要ならユーザーに諮る")
+                    continue
+                if any(k in c[4] for k in ("船", "制度", "物", "地名", "人名", "家名", "寺社城")):
+                    held.append(f"{c[0]}（分類 {c[4]}）：分野の語・固有名は 03_世界 のカードか 05_実体 に登録する（一般語に入れない）")
+                    continue
+                add.append("\t".join(c))
                 have.add(c[0])
         with g.open("a", encoding="utf-8") as fh:
             if g.stat().st_size == 0:
                 fh.write("# 語\t判定\t用法・代替\t確度\t登録\n")
             fh.write("".join(x + "\n" for x in add))
         print(f"{len(add)}語を {g} に足した")
+        for h in held:
+            print(f"[保留] {h}")
         return
 
     if a.candidates:

@@ -42,6 +42,9 @@ for r in rows:
         continue
     t = f.read_text(encoding="utf-8")
     new = f"- 現在（第{n}話まで）：{now}"
+    if re.search(r"^- 現在[：:]", t, flags=re.M):
+        print(f"[ERROR] {f.relative_to(work)}：「- 現在：」の書式が違う。「- 現在（第N話まで）：」に直してから反映する")
+        continue
     m = re.search(r"^- 現在（第(\d+)話まで）：(.*)$", t, flags=re.M)
     if m:
         old = f"- 第{m.group(1)}話まで：{m.group(2)}"

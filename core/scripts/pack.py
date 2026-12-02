@@ -88,7 +88,6 @@ def main():
     ep = f"ep{n:03d}"
 
     annotated = read(work / f"annotated/{ep}.md")
-    extract = annotated
     plan = read(work / f"plans/{ep}.md")
     warns = []
     gate = []
@@ -107,7 +106,7 @@ def main():
         warns.append(msg)
     if a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
-    scan = extract + "\n" + plan
+    scan = annotated + "\n" + plan
     if a.purpose == "review":
         # 校閲は推敲稿に出るものすべてを照らす。推敲稿に出た人物・物のカードを漏らさない
         scan += "\n" + read(work / f"drafts/{ep}.md")
@@ -178,8 +177,8 @@ def main():
     last = read(work / f"drafts/ep{n-1:03d}.md").splitlines()
     if last:
         out.append(f"# 直前の話（ep{n-1:03d}）の推敲稿の結び\n" + "\n".join(last[-40:]))
-    if extract:
-        out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + extract)
+    if annotated:
+        out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + annotated)
 
     print("\n\n---\n\n".join(out))
     print(f"[pack] 入れたカード：{', '.join(cards) or 'なし'}", file=sys.stderr)

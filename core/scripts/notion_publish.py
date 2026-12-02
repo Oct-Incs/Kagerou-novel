@@ -10,7 +10,7 @@ import json, os, re, sys, urllib.request
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from law import stop_if_halted  # noqa: E402
 
-DB = "3ddebede-b2f0-81b9-85de-f310e034b728"   # 陽炎の藤君 - 本文・進行
+DB = None   # 作品の WORK.md の「- notion_db: <database id>」から読む（汎用部に作品固有の値を置かない）
 def api(method, url, body=None):
     r = urllib.request.Request("https://api.notion.com/v1/" + url, method=method,
         data=json.dumps(body).encode() if body is not None else None,
@@ -20,6 +20,10 @@ def api(method, url, body=None):
 
 work, ep, num, title = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 stop_if_halted(work, "notion_publish.py（Notion への掲載）")
+_m = re.search(r"^- notion_db:\s*([0-9a-f-]{32,36})", open(f"{work}/WORK.md", encoding="utf-8").read(), flags=re.M)
+if not _m:
+    sys.exit("WORK.md に「- notion_db: <database id>」が無い")
+DB = _m.group(1)
 t = open(f"{work}/drafts/{ep}.md", encoding="utf-8").read()
 t = re.sub(r"\A---\n.*?\n---\n", "", t, flags=re.S); t = re.sub(r"^#.*$", "", t, flags=re.M)
 paras = [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]

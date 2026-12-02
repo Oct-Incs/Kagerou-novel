@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""改稿本文の機械チェック。人間（とモデル）の監査の前に必ず通す。
+"""推敲稿の機械チェック。人間（とモデル）の監査の前に必ず通す。
 
 使い方:
   python3 core/scripts/lint.py works/<slug>/drafts/ep001.md [--work works/<slug>] [--source]
