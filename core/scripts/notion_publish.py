@@ -7,6 +7,8 @@
 作成したページの URL を出力する。掲載後は notion_diff.py で一致を確かめる。
 """
 import json, os, re, sys, urllib.request
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+from law import stop_if_halted  # noqa: E402
 
 DB = "3ddebede-b2f0-81b9-85de-f310e034b728"   # 陽炎の藤君 - 本文・進行
 def api(method, url, body=None):
@@ -17,6 +19,7 @@ def api(method, url, body=None):
     return json.load(urllib.request.urlopen(r, timeout=60))
 
 work, ep, num, title = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+stop_if_halted(work, "notion_publish.py（Notion への掲載）")
 t = open(f"{work}/drafts/{ep}.md", encoding="utf-8").read()
 t = re.sub(r"\A---\n.*?\n---\n", "", t, flags=re.S); t = re.sub(r"^#.*$", "", t, flags=re.M)
 paras = [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]

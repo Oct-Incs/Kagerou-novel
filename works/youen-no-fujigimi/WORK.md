@@ -9,8 +9,9 @@
 - 想定媒体：**Web連載を正とする**。将来は書籍・電子書籍にも転用する（`core/standards/web-format.md`）
 
 ## 運用設定
+- halted: true   # 停止中（2026-12-02 ユーザー指示：リポジトリが完全に構築でき、ユーザーが「根本原因の判明・対処完了」を明言するまで、推敲の工程に進まない）。停止中は annotate.py・pack.py・state.py --apply・notion_publish.py が動かない。解除はユーザーの明言を決定台帳に登録してから false にする
 - target_chars: [10000, 15000]
-- review_mode: plan   # 当面は毎話、設計書の段階で停止してユーザーが確認する。慣れたら auto に切り替える
+- review_mode: plan   # 毎話、設計書の段階で停止してユーザーが確認する。auto への切り替えはユーザーの指示があったときだけ
 
 ## Notion への掲載（2026-11-24 ユーザー指示）
 - **ユーザーが承認した本文だけ**を、Notion の「陽炎の藤君」ページ内のデータベース「陽炎の藤君 - 本文・進行」（data source `collection://3ddebede-b2f0-8122-b43b-000b932b891f`）に追加する

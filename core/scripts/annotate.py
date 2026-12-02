@@ -15,8 +15,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vocab import RUN, Registry, strip_ruby  # noqa: E402
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+from law import stop_if_halted  # noqa: E402
 
 work = Path(sys.argv[1])
+stop_if_halted(work, "annotate.py（注記つき原文）")
 n = int(re.sub(r"\D", "", sys.argv[2]))
 ep = f"ep{n:03d}"
 src = (work / f"source/{ep}.md").read_text(encoding="utf-8")

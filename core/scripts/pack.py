@@ -71,9 +71,13 @@ def main():
     ap.add_argument("work")
     ap.add_argument("ep")
     ap.add_argument("--for", dest="purpose", default="draft", choices=["plan", "draft", "review"])
+    ap.add_argument("--audit", action="store_true",
+                    help="監査・検証のための読み出し（停止中・Step0 未了でも出す）。推敲の工程では使わない")
     a = ap.parse_args()
     work = Path(a.work)
     m = work / "materials"
+    from law import stop_if_halted
+    stop_if_halted(work, "pack.py（読み込みパック）", audit=a.audit)
     # 推敲の法：決定台帳の経路検査に落ちている間は、どの工程にも進ませない（WORKFLOW §0 原則1）
     import subprocess
     rc = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "routecheck.py"), str(work)],
@@ -83,11 +87,24 @@ def main():
     n = int(re.sub(r"\D", "", a.ep))
     ep = f"ep{n:03d}"
 
-    extract = read(work / f"annotated/{ep}.md")
+    annotated = read(work / f"annotated/{ep}.md")
+    extract = annotated
     plan = read(work / f"plans/{ep}.md")
     warns = []
-    if not extract:
-        warns.append(f"注記つき原文 annotated/{ep}.md が無い（Step0 を先に行う）")
+    gate = []
+    if not annotated:
+        gate.append(f"注記つき原文 annotated/{ep}.md が無い（Step0 の機械の段：annotate.py）")
+    else:
+        mm = re.search(r"未登録 (\d+)", annotated)
+        if mm and int(mm.group(1)) > 0:
+            gate.append(f"注記つき原文に未登録の語が {mm.group(1)} 残っている（語彙審査を経て正本へ登録し、annotate.py をやり直す）")
+        if "## 独立注記" not in annotated or re.search(r"## 独立注記[^\n]*\n+\s*（未記入）", annotated):
+            gate.append("注記つき原文の「独立注記」が未記入（Step0 の独立の段：core/agents/注記.md）")
+    if gate:
+        msg = "[pack] Step0 が済んでいない。推敲の工程に進まない：\n- " + "\n- ".join(gate)
+        if not a.audit:
+            sys.exit(msg)
+        warns.append(msg)
     if a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
     scan = extract + "\n" + plan
@@ -106,7 +123,10 @@ def main():
     for d in ALWAYS_DIRS:
         cards += [f"{d}/{p.name}" for p in sorted((m / d).glob("*.md")) if not p.name.startswith("_")]
     out = []
-    out.append("# 読み込みパック " + ep + f"（{a.purpose}）\n\n> pack.py が機械的に組み立てた。原文（source/）は含まない。")
+    out.append("# 読み込みパック " + ep + f"（{a.purpose}）\n\n> pack.py が機械的に組み立てた。注記の無い原文（source/）は含まない。" + ("\n> **監査用の読み出し（--audit）。推敲の工程に使わない**" if a.audit else ""))
+    led = read(m / "00_決定台帳.md")
+    if "## 未決" in led:
+        out.append("<!-- materials/00_決定台帳.md「未決」 -->\n# 未決（ユーザーの判断待ち。決まるまで推敲で新しく使わない。かかる話では設計書で諮る）\n" + led[led.index("## 未決"):].split("\n", 1)[1])
     for fixed in ALWAYS:
         t = read(m / fixed)
         if t:
