@@ -102,16 +102,32 @@ class Registry:
         for kind in ("人物", "物"):
             for f in sorted((self.m / "05_実体" / kind).glob("*.md")):
                 t = f.read_text(encoding="utf-8")
+                src = f"05_実体/{kind}/{f.name}"
                 names = {f.stem}
                 h = re.match(r"#\s*(.+)", t)
                 if h:
                     names |= set(re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", h.group(1))))
                 for c in table_rows(t, "呼び名"):
                     if len(c) >= 3 and not re.search(r"要確認|要決定|未決", (c[3] if len(c) > 3 else "") + c[2]):
-                        for n in re.split(r"[、,→ ]|（.*?）", c[2]):
-                            names |= set(re.findall(r"[一-龥々ヶ]{2,}" if kind == "人物" else r"[一-龥々ヶ]+", n))
+                        for item in re.split(r"[、,／/]|→", re.sub(r"（.*?）", "", c[2])):
+                            item = item.strip().strip("「」『』")
+                            if not item or len(item) > 8:      # 句（台詞の一部など）は名として扱わない
+                                continue
+                            if RUN.fullmatch(item):
+                                if len(item) >= 2:
+                                    names.add(item)
+                                else:                           # 一字の別名（船など）は pack の引き当てにだけ使う
+                                    self.owners.setdefault(item, [])
+                                    if src not in self.owners[item]:
+                                        self.owners[item].append(src)
                 for n in names:
-                    self.add(n, "可", f"{kind}の名・呼び名", "本作", f"05_実体/{kind}/{f.name}")
+                    if n in self.terms and not self.terms[n][3].startswith("05_実体"):
+                        # 語彙の判定（03_世界・一般語）を実体の名で上書きしない。所有だけ記録する
+                        self.owners.setdefault(n, [])
+                        if src not in self.owners[n]:
+                            self.owners[n].append(src)
+                        continue
+                    self.add(n, "可", f"{kind}の名・呼び名", "本作", src)
         idx = self.m / "05_実体/INDEX.md"
         if idx.exists():
             for line in idx.read_text(encoding="utf-8").splitlines():

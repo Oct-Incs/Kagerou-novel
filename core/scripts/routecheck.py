@@ -45,12 +45,28 @@ def resolve(loc):
     return None
 
 
-def on_always(rel):
+def section(text, key):
+    """ALWAYS_WORK の「#節」を切り出す（未回収＝ledger の「## 未回収」〜「## 回収済み」、8＝master-plan の「## 8.」）"""
+    if key == "未回収" and "## 未回収" in text:
+        s = text[text.index("## 未回収"):]
+        return s[:s.index("## 回収済み")] if "## 回収済み" in s else s
+    h = f"## {key}."
+    if h in text:
+        return re.split(r"(?m)^## (?!" + re.escape(key) + r"\.)", text[text.index(h):])[0]
+    return ""
+
+
+def on_always(rel, text=None, phrases=()):
     if rel.startswith("materials/"):
         r = rel[len("materials/"):]
         if r in ALWAYS or any(r.startswith(d + "/") for d in ALWAYS_DIRS):
             return True
-    return any(rel == w.split("#")[0] for w in ALWAYS_WORK)
+    for w in ALWAYS_WORK:
+        f, _, key = w.partition("#")
+        if rel == f:
+            sec = re.sub(r"\s", "", section(text or "", key))
+            return all(re.sub(r"\s", "", ph) in sec for ph in phrases)
+    return False
 
 
 def on_start(rel):
@@ -81,8 +97,8 @@ for r in rows:
             errs.append(f"{i}：照合句が所在に無い：「{ph}」（{loc}）")
     rel = loc.strip("` ")
     if route == "常時":
-        if not on_always(rel):
-            errs.append(f"{i}：経路「常時」だが、{rel} は pack.py の常時の経路に無い")
+        if not on_always(rel, text, [x.strip() for x in phrases.split("／") if x.strip()]):
+            errs.append(f"{i}：経路「常時」だが、{rel}（の照合句のある節）は pack.py の常時の経路に無い")
     elif route.startswith(("人物:", "物:")):
         kind, name = route.split(":", 1)
         card = f"05_実体/{kind}/{name}.md"
@@ -98,7 +114,7 @@ for r in rows:
         if rel != f"materials/{BY_EPISODE}":
             errs.append(f"{i}：経路 {route} だが、所在が materials/{BY_EPISODE} でない")
         else:
-            for k in nums[:1]:
+            for k in nums:
                 rows_k = "".join(ep_rows(text, k))
                 for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
                     if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
@@ -117,7 +133,7 @@ for r in rows:
                 if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
                     errs.append(f"{i}：master-plan §4〜§6 の第{k}話の行に照合句が無い：「{ph}」")
     elif route == "設計":
-        if not (rel == "bible/master-plan.md" or rel.startswith("materials/")):
+        if not (rel == "bible/master-plan.md" or on_always(rel)):
             errs.append(f"{i}：経路「設計」だが、{rel} は設計の工程で入らない")
     elif route == "完了":
         pass
@@ -133,6 +149,31 @@ for r in rows:
         continue
     ok += 1 if not any(e.startswith(i + "：") for e in errs) else 0
 
+# 相談の承認の漏れ：consultations の「状態: 承認」の C-番号は、台帳のどこかの行の出典に現れること
+cons = work / "bible/経緯/consultations.md"
+if cons.exists():
+    ct = cons.read_text(encoding="utf-8")
+    src_all = "".join(r[2] + r[1] for r in rows if len(r) > 2)
+    for m in re.finditer(r"^## (C-\d+)[^\n]*\n(?:[^\n]*\n){0,3}?- 状態: (承認|解決)", ct, flags=re.M):
+        if m.group(1) not in src_all:
+            errs.append(f"{m.group(1)}：相談で承認されたが、決定台帳のどの行の出典にも無い（登録漏れ）")
+und = table_rows(led, "未決")
+# 未決の行は「かかる話」の列を持つこと
+for r in und:
+    if len(r) < 4 or not r[3].strip():
+        errs.append(f"{r[0]}：未決に「かかる話」の列が無い")
+# 未決：かかる話のある未決は、その話の 06 の行に ID が載っていること
+und = table_rows(led, "未決")
+t06 = (work / "materials" / BY_EPISODE).read_text(encoding="utf-8") if (work / "materials" / BY_EPISODE).exists() else ""
+for r in und:
+    if len(r) >= 4 and ("全話" in r[3] or re.search(r"^[\d・〜 ]+$", r[3])):
+        for k in ([1] if "全話" in r[3] else [int(x) for x in re.findall(r"\d+", r[3])]):
+            if r[0] not in "".join(ep_rows(t06, k)):
+                errs.append(f"{r[0]}：未決のかかる話 第{k}話の 06 の行に「{r[0]}」が無い（その話の推敲で目に入らない）")
+# 語彙の正本の食い違い
+if reg.conflicts:
+    for c in reg.conflicts:
+        errs.append(f"語彙の正本の食い違い：{c}")
 print(f"決定 {len(rows)} 件：合格 {ok}／不合格 {len(rows) - ok}")
 for e in errs:
     print(f"- [ERROR] {e}")
