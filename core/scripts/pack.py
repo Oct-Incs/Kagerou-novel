@@ -74,6 +74,12 @@ def main():
     a = ap.parse_args()
     work = Path(a.work)
     m = work / "materials"
+    # 推敲の法：決定台帳の経路検査に落ちている間は、どの工程にも進ませない（WORKFLOW §0 原則1）
+    import subprocess
+    rc = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "routecheck.py"), str(work)],
+                        capture_output=True, text=True)
+    if rc.returncode != 0:
+        sys.exit("[pack] 決定台帳の経路検査（routecheck.py）に落ちている。直してから読み込む：\n" + rc.stdout)
     n = int(re.sub(r"\D", "", a.ep))
     ep = f"ep{n:03d}"
 

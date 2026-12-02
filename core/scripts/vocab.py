@@ -107,7 +107,7 @@ class Registry:
                 if h:
                     names |= set(re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", h.group(1))))
                 for c in table_rows(t, "呼び名"):
-                    if len(c) >= 3 and not re.search(r"要確認|要決定", c[3] if len(c) > 3 else ""):
+                    if len(c) >= 3 and not re.search(r"要確認|要決定|未決", (c[3] if len(c) > 3 else "") + c[2]):
                         for n in re.split(r"[、,→ ]|（.*?）", c[2]):
                             names |= set(re.findall(r"[一-龥々ヶ]{2,}" if kind == "人物" else r"[一-龥々ヶ]+", n))
                 for n in names:
