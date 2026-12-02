@@ -120,7 +120,8 @@ for r in rows:
                     if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
                         errs.append(f"{i}：第{k}話の行に照合句が無い：「{ph}」（pack.py が第{k}話で入れない）")
     elif route.startswith("計画:"):
-        k = int(re.findall(r"\d+", route)[0])
+        ks = [int(x) for x in re.findall(r"\d+", route)]
+        k = ks[0]
         if rel != "bible/master-plan.md":
             errs.append(f"{i}：経路 {route} だが、所在が bible/master-plan.md でない")
         else:
@@ -133,7 +134,7 @@ for r in rows:
                 if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
                     errs.append(f"{i}：master-plan §4〜§6 の第{k}話の行に照合句が無い：「{ph}」")
     elif route == "設計":
-        if not (rel == "bible/master-plan.md" or on_always(rel)):
+        if not (rel == "bible/master-plan.md" or on_always(rel, text, [x.strip() for x in phrases.split("／") if x.strip()])):
             errs.append(f"{i}：経路「設計」だが、{rel} は設計の工程で入らない")
     elif route == "完了":
         pass
@@ -154,9 +155,15 @@ cons = work / "bible/経緯/consultations.md"
 if cons.exists():
     ct = cons.read_text(encoding="utf-8")
     src_all = "".join(r[2] + r[1] for r in rows if len(r) > 2)
-    for m in re.finditer(r"^## (C-\d+)[^\n]*\n(?:[^\n]*\n){0,3}?- 状態: (承認|解決)", ct, flags=re.M):
-        if m.group(1) not in src_all:
-            errs.append(f"{m.group(1)}：相談で承認されたが、決定台帳のどの行の出典にも無い（登録漏れ）")
+    for blk in re.split(r"(?m)^(?=## C-\d+)", ct):
+        mh = re.match(r"## (C-\d+)", blk)
+        if not mh:
+            continue
+        ms = re.search(r"^-\s*状態\s*[:：]\s*\**\s*(承認|解決|相談中|却下|保留)", blk, flags=re.M)
+        if not ms:
+            errs.append(f"{mh.group(1)}：相談の「状態」の行が読めない（検査の外に出さない）")
+        elif ms.group(1) in ("承認", "解決") and mh.group(1) not in src_all:
+            errs.append(f"{mh.group(1)}：相談で承認されたが、決定台帳のどの行の出典にも無い（登録漏れ）")
 und = table_rows(led, "未決")
 # 未決の行は「かかる話」の列を持つこと
 for r in und:
@@ -166,8 +173,19 @@ for r in und:
 und = table_rows(led, "未決")
 t06 = (work / "materials" / BY_EPISODE).read_text(encoding="utf-8") if (work / "materials" / BY_EPISODE).exists() else ""
 for r in und:
-    if len(r) >= 4 and ("全話" in r[3] or re.search(r"^[\d・〜 ]+$", r[3])):
-        for k in ([1] if "全話" in r[3] else [int(x) for x in re.findall(r"\d+", r[3])]):
+    if len(r) >= 4 and r[3].strip():
+        if "全話" in r[3]:
+            if not any("全話" in l.split("|")[1] and r[0] in l for l in t06.split("\n") if l.startswith("| ")):
+                errs.append(f"{r[0]}：未決のかかる話は全話だが、06 に「全話」の行が無い")
+            continue
+        if r[3].startswith("06 の〔要決定〕"):
+            if "〔要決定〕" not in t06:
+                errs.append(f"{r[0]}：06 に〔要決定〕の行が無い")
+            continue
+        if not re.fullmatch(r"[\d・〜 ]+", r[3].strip()):
+            errs.append(f"{r[0]}：未決の「かかる話」が読めない：{r[3]}（数字・「全話」・「06 の〔要決定〕各行」のどれか）")
+            continue
+        for k in [int(x) for x in re.findall(r"\d+", r[3])]:
             if r[0] not in "".join(ep_rows(t06, k)):
                 errs.append(f"{r[0]}：未決のかかる話 第{k}話の 06 の行に「{r[0]}」が無い（その話の推敲で目に入らない）")
 # 06 の〔要決定〕のまま、決定台帳に決定がある K-番号（決まったのに未決の印が残っている）
@@ -177,6 +195,12 @@ for line in t06.split("\n"):
         hit = [r[0] for r in rows if len(r) > 2 and re.search(rf"\b{mk.group(1)}\b", r[2])]
         if hit:
             errs.append(f"06 の {mk.group(1)} が〔要決定〕のままだが、決定台帳に決定がある（{'・'.join(hit[:3])}）")
+# ID の衝突：決定台帳の ID は、伏線・負債台帳（bible/ledger.md）の ID と重ならない
+lg = (work / "bible/ledger.md").read_text(encoding="utf-8") if (work / "bible/ledger.md").exists() else ""
+lids = set(re.findall(r"^\| ([A-Z]+-\d+) \|", lg, flags=re.M))
+for r in rows + und:
+    if r and r[0] in lids:
+        errs.append(f"{r[0]}：決定台帳の ID が伏線・負債台帳（bible/ledger.md）の ID と重なる")
 # 語彙の正本の食い違い
 if reg.conflicts:
     for c in reg.conflicts:
