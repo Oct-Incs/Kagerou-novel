@@ -75,6 +75,8 @@ for r in rows:
     text = p.read_text(encoding="utf-8")
     flat = re.sub(r"\s", "", text)
     for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
+        if len(re.sub(r"\s", "", ph)) < 5:
+            errs.append(f"{i}：照合句が短すぎる（5字以上。偶然の一致を防ぐ）：「{ph}」")
         if re.sub(r"\s", "", ph) not in flat:
             errs.append(f"{i}：照合句が所在に無い：「{ph}」（{loc}）")
     rel = loc.strip("` ")
