@@ -86,9 +86,12 @@ class Registry:
     def _load(self):
         self.conflicts = []
         for f in sorted((self.m / "03_世界").glob("*.md")):
+            prev_use = ""
             for c in table_rows(f.read_text(encoding="utf-8"), "語彙"):
                 if len(c) >= 4:
-                    self.add(c[0], c[1], c[2], c[3], f"03_世界/{f.name}")
+                    use = prev_use if c[2] in ("同上", "〃") else c[2]
+                    prev_use = use
+                    self.add(c[0], c[1], use, c[3], f"03_世界/{f.name}")
         g = self.m / "語彙/一般語.tsv"
         if g.exists():
             for line in g.read_text(encoding="utf-8").splitlines():
@@ -104,7 +107,7 @@ class Registry:
                 if h:
                     names |= set(re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", h.group(1))))
                 for c in table_rows(t, "呼び名"):
-                    if len(c) >= 3 and "要確認" not in (c[3] if len(c) > 3 else ""):
+                    if len(c) >= 3 and not re.search(r"要確認|要決定", c[3] if len(c) > 3 else ""):
                         for n in re.split(r"[、,→ ]|（.*?）", c[2]):
                             names |= set(re.findall(r"[一-龥々ヶ]{2,}" if kind == "人物" else r"[一-龥々ヶ]+", n))
                 for n in names:

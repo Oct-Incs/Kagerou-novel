@@ -4,15 +4,15 @@
 使い方:
   python3 core/scripts/pack.py works/<slug> epNNN [--for plan|draft|review] [> 出力先]
 
-何を入れるかは書き手が選ばない。次の規則で機械的に決まる:
-  常に      : 正本の索引（05_実体/INDEX）、01 根幹、02 作法（style・drama）、04 秘匿
-  自動で    : 素材（materials/extract/epNNN.md）と設計書（plans/epNNN.md）の本文に出る
-              正本の語・名を拾い、その語が属する 05_実体 のカード（人物・物）と 03_世界 のカードを全文で入れる
+何を入れるかは推敲者が選ばない。次の規則で機械的に決まる（WORKFLOW §0 原則4。経路の正はこの規則）:
+  常に      : 正本の 05_実体/INDEX、01 根幹、02 作法（style・drama）、03 世界の全カード、04 秘匿
+              master-plan の当該話の行、台帳（ledger）の未回収の全行
+  自動で    : 注記つき原文（annotated/epNNN.md）・設計書（plans/epNNN.md）・（校閲では）推敲稿に出る
+              人物・物の名を拾い、その名を持つ 05_実体 のカードを全文で入れる
   呼称表    : 入れた人物カードの「呼び名」の表を一つにまとめる（表に無い呼び方は「登録なし」）
-  台帳      : 設計書・素材に出る F-xxx / D-xxx の行
-  前の話    : recap.md の直前2話の節、直前1話の本文の結び（末尾40行）
-  素材      : materials/extract/epNNN.md（設計・本文で読むのはこれ。原文 source/ は入れない）
---for plan では設計書が未作成でもよい（素材だけから拾う）。
+  前の話    : recap.md の直前2話の節、直前1話の推敲稿の結び（末尾40行）
+  土台      : 注記つき原文（annotated/epNNN.md）。注記の無い原文 source/ は入れない
+--for plan では設計書が未作成でもよい。
 """
 import argparse
 import re
@@ -21,6 +21,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vocab import Registry, table_rows  # noqa: E402
+
+
+# 経路の正（routecheck.py もこれを読む）。ここに無いものは、名で引かれる人物・物のカードを除き、推敲の経路に載らない
+ALWAYS = ("05_実体/INDEX.md", "01_根幹.md", "04_秘匿.md", "02_作法/style.md", "02_作法/drama.md")
+ALWAYS_DIRS = ("03_世界",)                      # このフォルダのカードは全部、常に入る
+ALWAYS_WORK = ("bible/ledger.md#未回収", "bible/master-plan.md#8")   # 作品フォルダの記録で常に入る節
+SESSION_START = ("CLAUDE.md", "core/WORKFLOW.md", "core/standards/", "WORK.md", "PROGRESS.md",
+                 "materials/README.md", "materials/00_決定台帳.md", "materials/05_実体/INDEX.md")
 
 
 def read(p):
@@ -39,16 +47,16 @@ def main():
     n = int(re.sub(r"\D", "", a.ep))
     ep = f"ep{n:03d}"
 
-    extract = read(m / f"extract/{ep}.md")
+    extract = read(work / f"annotated/{ep}.md")
     plan = read(work / f"plans/{ep}.md")
     warns = []
     if not extract:
-        warns.append(f"素材 materials/extract/{ep}.md が無い（Step0 素材化を先に行う）")
+        warns.append(f"注記つき原文 annotated/{ep}.md が無い（Step0 を先に行う）")
     if a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
     scan = extract + "\n" + plan
     if a.purpose == "review":
-        # 校閲は本文に出るものすべてを照らす。本文に出た実体・世界のカードを漏らさない
+        # 校閲は推敲稿に出るものすべてを照らす。推敲稿に出た人物・物のカードを漏らさない
         scan += "\n" + read(work / f"drafts/{ep}.md")
 
     reg = Registry(work)
@@ -57,17 +65,13 @@ def main():
     for w, srcs in sorted(reg.owners.items(), key=lambda x: -len(x[0])):
         if w in scan:
             for src in srcs:
-                if src not in cards:
+                if src.startswith("05_実体/") and src not in cards:
                     cards.append(src)
-    # 船・海が出る話には、世界の船と海のカードを必ず入れる（物のカードが船なら）
-    if any(c.startswith("05_実体/物/") for c in cards):
-        for c in ("03_世界/船.md",):
-            if c not in cards:
-                cards.append(c)
-
+    for d in ALWAYS_DIRS:
+        cards += [f"{d}/{p.name}" for p in sorted((m / d).glob("*.md")) if not p.name.startswith("_")]
     out = []
     out.append("# 読み込みパック " + ep + f"（{a.purpose}）\n\n> pack.py が機械的に組み立てた。原文（source/）は含まない。")
-    for fixed in ("05_実体/INDEX.md", "01_根幹.md", "04_秘匿.md", "02_作法/style.md", "02_作法/drama.md"):
+    for fixed in ALWAYS:
         t = read(m / fixed)
         if t:
             out.append(f"<!-- materials/{fixed} -->\n" + t)
@@ -89,10 +93,18 @@ def main():
                 rows.append(f"| {Path(c).stem} | {r[0]} | {r[1]} | {r[2]} | {r[3]} |")
     out.append("\n".join(rows))
 
-    ids = sorted(set(re.findall(r"\b[FD]-\d{3}\b", scan)))
-    ledger = read(work / "bible/ledger.md").splitlines()
-    if ids:
-        out.append("# 台帳の該当行\n" + "\n".join(l for l in ledger if any(l.startswith(f"| {i} |") for i in ids)))
+    mpt = read(work / "bible/master-plan.md")
+    if a.purpose == "plan":
+        out.append("<!-- bible/master-plan.md（全体。設計で編の流れを見るため） -->\n" + mpt)
+    sec8 = mpt[mpt.index("## 8."):] if "## 8." in mpt else ""
+    sec8 = re.split(r"(?m)^## (?!8\.)", sec8)[0]
+    mp = [l for l in sec8.splitlines() if l.startswith(f"| {n} |")]
+    out.append("# master-plan §8 の当該話の行\n" + ("\n".join(mp) if mp else "（行が無い）"))
+    led = read(work / "bible/ledger.md")
+    if "## 未回収" in led:
+        sec = led[led.index("## 未回収"):]
+        sec = sec[:sec.index("## 回収済み")] if "## 回収済み" in sec else sec
+        out.append("# 台帳の未回収の全行（bible/ledger.md）\n" + sec)
 
     recap = read(work / "bible/recap.md")
     secs = re.split(r"(?m)^(?=## 第)", recap)
@@ -101,9 +113,9 @@ def main():
         out.append("# 直前2話のダイジェスト（bible/recap.md）\n" + "".join(prev))
     last = read(work / f"drafts/ep{n-1:03d}.md").splitlines()
     if last:
-        out.append(f"# 直前の話（ep{n-1:03d}）の結び\n" + "\n".join(last[-40:]))
+        out.append(f"# 直前の話（ep{n-1:03d}）の推敲稿の結び\n" + "\n".join(last[-40:]))
     if extract:
-        out.append(f"<!-- materials/extract/{ep}.md -->\n" + extract)
+        out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + extract)
 
     print("\n\n---\n\n".join(out))
     print(f"[pack] 入れたカード：{', '.join(cards) or 'なし'}", file=sys.stderr)

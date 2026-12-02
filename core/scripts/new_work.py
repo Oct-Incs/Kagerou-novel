@@ -14,7 +14,7 @@ if w.exists():
     sys.exit(f"{w} は既にあります")
 for d in ("bible/経緯", "source/raw", "notes", "plans", "drafts", "reviews",
           "materials/02_作法", "materials/03_世界", "materials/05_実体/人物", "materials/05_実体/物",
-          "materials/語彙", "materials/extract"):
+          "materials/語彙", "annotated"):
     (w / d).mkdir(parents=True)
 t = ROOT / "core" / "templates"
 shutil.copy(t / "WORK.md", w / "WORK.md")

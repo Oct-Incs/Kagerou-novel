@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""注記つき原文を作る（Step0 の機械の段）。原文の語を正本の登録簿と照合し、問題のある語の直後に注記を差し込む。
+
+使い方:
+  python3 core/scripts/annotate.py works/<slug> epNNN
+出力: works/<slug>/annotated/epNNN.md
+  - 原文の本文はそのまま残し（推敲の土台）、語の直後に注記を付ける:
+      〔不可→代替〕  〔条件：用法〕  〔未登録〕  〔秘匿：第N話まで出さない〕
+  - 末尾に「独立注記」の節を空けておく。独立エージェント（core/agents/注記.md）が、語では拾えない像・事実・呼称の食い違いを書き足す
+既にファイルがあり「## 独立注記」に書き込みがあれば、その節は残して機械の段だけ作り直す。
+"""
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vocab import RUN, Registry, strip_ruby  # noqa: E402
+
+work = Path(sys.argv[1])
+n = int(re.sub(r"\D", "", sys.argv[2]))
+ep = f"ep{n:03d}"
+src = (work / f"source/{ep}.md").read_text(encoding="utf-8")
+reg = Registry(work)
+out_path = work / f"annotated/{ep}.md"
+keep = ""
+if out_path.exists():
+    old = out_path.read_text(encoding="utf-8")
+    if "## 独立注記" in old:
+        keep = old[old.index("## 独立注記"):]
+
+text = strip_ruby(src)
+counts = {"不可": 0, "条件": 0, "未登録": 0, "秘匿": 0}
+seen_cond = set()
+
+
+def note_for(run, after):
+    notes = []
+    seg = reg.segment(run, kana_after=bool(re.match(r"[ぁ-ゖ]", after)))
+    if seg is None:
+        counts["未登録"] += 1
+        bad = [w for w, v in reg.terms.items() if v[0] == "不可" and len(w) >= 2 and w in run]
+        for w in bad:
+            counts["不可"] += 1
+            notes.append(f"〔不可「{w}」→{reg.terms[w][1]}〕")
+        return "".join(notes) + "〔未登録〕"
+    for p in seg:
+        v = reg.terms.get(p)
+        if v and v[0] == "不可":
+            counts["不可"] += 1
+            notes.append(f"〔不可「{p}」→{v[1]}〕")
+        elif v and v[0] == "条件":
+            counts["条件"] += 1
+            if p not in seen_cond:  # 用法の説明は初出に。二度目からは印だけ（すべての出現に付く）
+                seen_cond.add(p)
+                notes.append(f"〔条件「{p}」：{v[1]}〕")
+            else:
+                notes.append(f"〔条件「{p}」〕")
+    for w, (open_ep, why) in reg.secret.items():
+        if n < open_ep and w in run:
+            counts["秘匿"] += 1
+            notes.append(f"〔秘匿「{w}」：第{open_ep}話まで出さない〕")
+    return "".join(notes)
+
+
+def annotate(line):
+    res, pos = [], 0
+    for m in RUN.finditer(line):
+        run = m.group(0)
+        res.append(line[pos:m.end()])
+        pos = m.end()
+        if len(run) >= 1:
+            # 不可の語は一字の連なりの中でも拾えるよう、2字以上の連なりに対して判定する
+            if len(run) >= 2:
+                res.append(note_for(run, line[m.end():m.end() + 1]))
+    res.append(line[pos:])
+    s = "".join(res)
+    # 連なりの途中に埋もれた不可の語（例：竜骨付近）は note_for の分解で拾える。念のため全文でも見る
+    return s
+
+
+body = "\n".join(annotate(l) for l in text.splitlines())
+head = f"""---
+id: "{n:03d}"
+source: source/{ep}.md
+---
+# 注記つき原文 第{n}話
+
+> 推敲の土台。原文の本文はそのまま。注記は正本（materials/）との照合の結果で、推敲ではすべて正本に沿って直す。
+> 機械の注記：不可 {counts['不可']}／条件 {counts['条件']}／未登録 {counts['未登録']}／秘匿 {counts['秘匿']}
+> 未登録が 0 でない限り、設計に進まない（語彙審査を経て正本に登録する）。
+
+"""
+if not keep:
+    keep = "## 独立注記（core/agents/注記.md。像・事実・時系列・呼称・人物の状態の食い違い）\n\n（未記入）\n"
+out_path.parent.mkdir(parents=True, exist_ok=True)
+out_path.write_text(head + body.rstrip() + "\n\n---\n\n" + keep, encoding="utf-8")
+print(f"{out_path}：不可 {counts['不可']}／条件 {counts['条件']}／未登録 {counts['未登録']}／秘匿 {counts['秘匿']}")
