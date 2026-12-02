@@ -1,47 +1,111 @@
 #!/usr/bin/env python3
-"""その話の「読み込みパック」を作る。設計書の §0 読み込み一覧に挙げたものだけを一つにまとめる。
+"""その話の「読み込みパック」を、コードが決めて作る（プッシュ型。OI-Novel-System docs/10 §2.5）。
 
 使い方:
-  python3 core/scripts/pack.py works/<slug> epNNN [> 出力先]
+  python3 core/scripts/pack.py works/<slug> epNNN [--for plan|draft|review] [> 出力先]
 
-設計書（plans/epNNN.md）の「## 0. 読み込み一覧」に、次の形で書く:
-  - 人物：堂前影久、槇島玄蕃、津野定勝
-  - 伏線：F-005、F-012、D-004
-  - 時代考証：§1、§4
-出力: 人物索引 → 人物カード → 台帳の該当行 → 時代考証の該当節。カードが40行を超えたら警告を出す（目安）。
+何を入れるかは書き手が選ばない。次の規則で機械的に決まる:
+  常に      : 正本の索引（05_実体/INDEX）、01 根幹、02 作法（style・drama）、04 秘匿
+  自動で    : 素材（materials/extract/epNNN.md）と設計書（plans/epNNN.md）の本文に出る
+              正本の語・名を拾い、その語が属する 05_実体 のカード（人物・物）と 03_世界 のカードを全文で入れる
+  呼称表    : 入れた人物カードの「呼び名」の表を一つにまとめる（表に無い呼び方は「登録なし」）
+  台帳      : 設計書・素材に出る F-xxx / D-xxx の行
+  前の話    : recap.md の直前2話の節、直前1話の本文の結び（末尾40行）
+  素材      : materials/extract/epNNN.md（設計・本文で読むのはこれ。原文 source/ は入れない）
+--for plan では設計書が未作成でもよい（素材だけから拾う）。
 """
-import re, sys
+import argparse
+import re
+import sys
 from pathlib import Path
 
-work = Path(sys.argv[1]); ep = sys.argv[2]
-plan = (work / f"plans/{ep}.md").read_text(encoding="utf-8")
-m = re.search(r"^## 0\. 読み込み一覧[^\n]*\n(.*?)(?=^## )", plan, flags=re.S | re.M)
-if not m:
-    sys.exit(f"{ep}: 設計書に「## 0. 読み込み一覧」がない")
-sec = m.group(1)
-def items(label):
-    mm = re.search(rf"^- {label}[：:](.*)$", sec, flags=re.M)
-    return [x.strip() for x in re.split(r"[、,]", mm.group(1)) if x.strip()] if mm else []
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vocab import Registry, table_rows  # noqa: E402
 
-out, warns = [], []
-cast = work / "bible/cast"
-out.append((cast / "INDEX.md").read_text(encoding="utf-8"))
-for name in items("人物"):
-    f = cast / f"{name}.md"
-    if not f.exists():
-        warns.append(f"人物カードなし: {name}（INDEX の一行だけで書く）"); continue
-    t = f.read_text(encoding="utf-8"); out.append(t)
-    if len(t.splitlines()) > 40:
-        warns.append(f"カードが40行を超えた（目安）: {name}。経緯は canon.md へ移す")
-ledger = (work / "bible/ledger.md").read_text(encoding="utf-8").splitlines()
-ids = items("伏線")
-if ids:
-    out.append("# 台帳の該当行\n" + "\n".join(l for l in ledger if any(l.startswith(f"| {i} |") for i in ids)))
-period = (work / "bible/period.md").read_text(encoding="utf-8")
-for s in items("時代考証"):
-    n = s.lstrip("§")
-    mm = re.search(rf"^## {re.escape(n)}\..*?(?=^## |\Z)", period, flags=re.S | re.M)
-    out.append(mm.group(0) if mm else f"（period.md に §{n} がない）")
-print("\n\n---\n\n".join(out))
-for w in warns:
-    print(f"[WARN] {w}", file=sys.stderr)
+
+def read(p):
+    p = Path(p)
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("work")
+    ap.add_argument("ep")
+    ap.add_argument("--for", dest="purpose", default="draft", choices=["plan", "draft", "review"])
+    a = ap.parse_args()
+    work = Path(a.work)
+    m = work / "materials"
+    n = int(re.sub(r"\D", "", a.ep))
+    ep = f"ep{n:03d}"
+
+    extract = read(m / f"extract/{ep}.md")
+    plan = read(work / f"plans/{ep}.md")
+    warns = []
+    if not extract:
+        warns.append(f"素材 materials/extract/{ep}.md が無い（Step0 素材化を先に行う）")
+    if a.purpose != "plan" and not plan:
+        warns.append(f"設計書 plans/{ep}.md が無い")
+    scan = extract + "\n" + plan
+
+    reg = Registry(work)
+    # 語 → それが属するカード
+    cards = []
+    for w, (verdict, use, conf, src) in sorted(reg.terms.items(), key=lambda x: -len(x[0])):
+        if src.startswith(("05_実体/人物/", "05_実体/物/", "03_世界/")) and w in scan:
+            if src not in cards:
+                cards.append(src)
+    # 船・海が出る話には、世界の船と海のカードを必ず入れる（物のカードが船なら）
+    if any(c.startswith("05_実体/物/") for c in cards):
+        for c in ("03_世界/船.md",):
+            if c not in cards:
+                cards.append(c)
+
+    out = []
+    out.append("# 読み込みパック " + ep + f"（{a.purpose}）\n\n> pack.py が機械的に組み立てた。原文（source/）は含まない。")
+    for fixed in ("05_実体/INDEX.md", "01_根幹.md", "04_秘匿.md", "02_作法/style.md", "02_作法/drama.md"):
+        t = read(m / fixed)
+        if t:
+            out.append(f"<!-- materials/{fixed} -->\n" + t)
+    people = [c for c in cards if c.startswith("05_実体/人物/")]
+    things = [c for c in cards if c.startswith("05_実体/物/")]
+    worlds = [c for c in cards if c.startswith("03_世界/")]
+    for c in worlds + things + people:
+        t = read(m / c)
+        out.append(f"<!-- materials/{c} -->\n" + t)
+        if c in people and len(t.splitlines()) > 45:
+            warns.append(f"カードが長い（目安40行）：{c}。経緯は bible/経緯/canon.md へ")
+
+    # 呼称表
+    rows = ["# 呼称表（呼ばれる人物のカードの「呼び名」の表から生成。表に無い呼び方は登録なし＝使う前に登録）",
+            "| 呼ばれる人 | 呼ぶ人 | 場面 | 呼び名 | 確度 |", "|---|---|---|---|---|"]
+    for c in people:
+        for r in table_rows(read(m / c), "呼び名"):
+            if len(r) >= 4:
+                rows.append(f"| {Path(c).stem} | {r[0]} | {r[1]} | {r[2]} | {r[3]} |")
+    out.append("\n".join(rows))
+
+    ids = sorted(set(re.findall(r"\b[FD]-\d{3}\b", scan)))
+    ledger = read(work / "bible/ledger.md").splitlines()
+    if ids:
+        out.append("# 台帳の該当行\n" + "\n".join(l for l in ledger if any(l.startswith(f"| {i} |") for i in ids)))
+
+    recap = read(work / "bible/recap.md")
+    secs = re.split(r"(?m)^(?=## 第)", recap)
+    prev = [s for s in secs if re.match(rf"## 第({n-1}|{n-2})話", s)]
+    if prev:
+        out.append("# 直前2話のダイジェスト（bible/recap.md）\n" + "".join(prev))
+    last = read(work / f"drafts/ep{n-1:03d}.md").splitlines()
+    if last:
+        out.append(f"# 直前の話（ep{n-1:03d}）の結び\n" + "\n".join(last[-40:]))
+    if extract:
+        out.append(f"<!-- materials/extract/{ep}.md -->\n" + extract)
+
+    print("\n\n---\n\n".join(out))
+    print(f"[pack] 入れたカード：{', '.join(cards) or 'なし'}", file=sys.stderr)
+    for w in warns:
+        print(f"[WARN] {w}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

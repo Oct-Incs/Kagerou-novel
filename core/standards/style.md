@@ -1,6 +1,6 @@
 # 文体基準（汎用・日本語の長編小説）
 
-作品固有の語彙・口調・禁止語は `works/<slug>/bible/style.md` と `works/<slug>/lint.json` で上書きする。
+作品固有の語彙・口調・禁止語は `works/<slug>/materials/02_作法/style.md` と `works/<slug>/lint.json` で上書きする。
 
 ---
 

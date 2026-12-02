@@ -14,12 +14,12 @@
   narration_patterns: {正規表現: 上限} 総括ナレーションなどの癖
   info_words: [...]                    数だけ報告する語（口癖・語尾）
   repeat_ngram: {n: 長さ, min: 回数}   反復フレーズの検出
-  anachronisms: {語: "理由→代替"}      時代に合わない語。1回でも ERROR（時代考証）
-  period_watch: {語: "確認の観点"}     時代考証で要確認の語。出たら WARN（文脈で判断）
   glorify_words: [...]                 美化の常套句。地の文（「」の外）に出たら WARN
-  term_rules: [{word, unless:[...], why}] 呼称などの誤り。行に unless の語がなければ ERROR（設計書にもかける）
 
-  --plan   設計書（plans/epNNN.md）に term_rules だけをかける。補正の記録の行（「→」を含む行）は除く
+物・語の時代考証、呼称、秘匿は lint.json では扱わない。--work を付けると、正本 materials/ の登録簿との
+照合（core/scripts/vocab.py：未登録・不可・秘匿の語は ERROR、条件つきの語は CHECK）を続けて行う。
+
+  --plan   設計書（plans/epNNN.md）に語彙の照合だけをかける。補正の記録の行（「→」を含む行）と「原文の言い方」の列は除く
 """
 import argparse
 import json
@@ -71,20 +71,14 @@ def main():
 
     failed = False
     if a.plan:
+        if not a.work:
+            sys.exit("--plan には --work が要る")
+        import tempfile
         for f in a.files:
-            errs = []
-            for i, line in enumerate(Path(f).read_text(encoding="utf-8").splitlines(), 1):
-                if "→" in line:
-                    continue
-                for r in cfg.get("term_rules", []):
-                    if r["word"] in line and not any(u in line for u in r.get("unless", [])):
-                        errs.append(f"{i}行：「{r['word']}」：{r['why']}")
-            print(f"## {f}")
-            for e in errs:
-                print(f"- [ERROR] {e}")
-            if not errs:
-                print("- [INFO] 呼称の誤りなし")
-            failed = failed or bool(errs)
+            lines = [l for l in Path(f).read_text(encoding="utf-8").splitlines() if "→" not in l]
+            tmp = Path(tempfile.mkstemp(suffix=".md")[1]); tmp.write_text("\n".join(lines), encoding="utf-8")
+            r = vocab_check(a.work, tmp, f)
+            failed = failed or r
         sys.exit(1 if failed else 0)
     for f in a.files:
         body = body_of(Path(f).read_text(encoding="utf-8"), a.source)
@@ -113,21 +107,6 @@ def main():
             c = flat.count(w)
             if c > mx:
                 errs.append(f"「{w}」{c}回（上限 {mx}）")
-
-        for r in cfg.get("term_rules", []):
-            bad = [l for l in body.splitlines() if r["word"] in l and not any(u in l for u in r.get("unless", []))]
-            if bad:
-                errs.append(f"呼称「{r['word']}」{len(bad)}行：{r['why']}")
-
-        for w, why in cfg.get("anachronisms", {}).items():
-            c = flat.count(w)
-            if c:
-                errs.append(f"時代考証「{w}」{c}回：{why}")
-
-        for w, why in cfg.get("period_watch", {}).items():
-            c = flat.count(w)
-            if c:
-                warns.append(f"時代考証・要確認「{w}」{c}回：{why}")
 
         narr = re.sub(r"「[^」]*」", "", flat)
         for w in cfg.get("glorify_words", []):
@@ -163,7 +142,21 @@ def main():
         print()
         if errs and not a.source:
             failed = True
+        if a.work and not a.source:
+            failed = vocab_check(a.work, Path(f), f) or failed
     sys.exit(1 if failed else 0)
+
+
+def vocab_check(work, path, label):
+    """正本の登録簿との照合（vocab.py）。ERROR があれば True"""
+    import subprocess
+    m = re.search(r"ep(\d+)", str(label))
+    cmd = [sys.executable, str(ROOT / "core/scripts/vocab.py"), str(work), str(path)]
+    if m:
+        cmd += ["--ep", m.group(1)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    print(r.stdout.replace(str(path), str(label)), end="")
+    return r.returncode != 0
 
 
 if __name__ == "__main__":

@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""語彙の照合：本文・設計書の語を、作品の正本（materials/）の登録簿と照らす。
+
+禁止語の列挙ではなく、**登録された語だけを通す**（ポジティブな登録簿）。
+未知の誤り（竜骨・甲板のような、誰もまだ禁止語に足していない語）も「未登録」として止まる。
+
+使い方:
+  python3 core/scripts/vocab.py works/<slug> FILE... [--ep N]
+      未登録・不可・秘匿の語があれば ERROR（終了コード1）。条件つきの語は CHECK（校閲が用法を確かめる）
+  python3 core/scripts/vocab.py works/<slug> --candidates FILE... > 候補.tsv
+      未登録の語を、出現数と文脈つきで書き出す（語彙審査エージェントへ渡す）
+  python3 core/scripts/vocab.py works/<slug> --merge 審査結果.tsv
+      審査済みの語を materials/語彙/一般語.tsv に足す（分野の語は 03_世界 のカードへ手で足す）
+
+登録簿の出所（すべて materials/。ここ以外に語の正は無い）:
+  - 03_世界/*.md の「## 語彙」の表   | 語 | 判定 | 用法・代替 | 確度 |
+  - 語彙/一般語.tsv                  語<TAB>判定<TAB>用法・代替<TAB>確度<TAB>登録
+  - 05_実体/人物/*.md・物/*.md        ファイル名、見出しの名、呼び名の表の呼び名（判定＝可）
+  - 05_実体/INDEX.md                  表の1列目の名前（判定＝可）
+  - 04_秘匿.md の「## 開示の語」     | 語 | 開示話 | 秘密 |（開示話より前は ERROR）
+判定: 可／条件／不可
+"""
+import argparse
+import re
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+RUN = re.compile(r"[一-龥々〆ヶ]+")
+# 名詞に付く一字の接辞・助数の字。これだけは単独で登録しなくても分解に使える
+AFFIX = set("殿様方衆達上下中前後内外際毎等共屋家者人日月年刻里町間尺石貫匁俵樽束枚艘挺本頭度回番目所側筋分半余")
+NUM = set("一二三四五六七八九十百千万両幾何数")
+
+
+def strip_ruby(t):
+    return re.sub(r"[｜|]([^《\n]+)《[^》\n]+》", r"\1", t)
+
+
+def body_of(text):
+    text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)
+    text = re.sub(r"^#.*$", "", text, flags=re.M)
+    return strip_ruby(text)
+
+
+def table_rows(text, heading):
+    m = re.search(rf"^## (?:\d+\. )?{heading}.*?\n(.*?)(?=^## |\Z)", text, flags=re.S | re.M)
+    if not m:
+        return []
+    rows = []
+    for line in m.group(1).splitlines():
+        if line.startswith("|") and not re.match(r"^\|\s*-", line):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            rows.append(cells)
+    return rows[1:] if rows else []  # 見出し行を除く
+
+
+class Registry:
+    def __init__(self, work: Path):
+        self.work = Path(work)
+        self.m = self.work / "materials"
+        self.terms = {}          # 語 -> (判定, 用法, 確度, 出所)
+        self.secret = {}         # 語 -> (開示話, 秘密)
+        self._load()
+
+    def add(self, w, verdict, use, conf, src):
+        w = w.strip()
+        k = re.sub(r"[ぁ-ゖ]", "", w)  # 送り仮名を除いた形（本文の漢字の連なりと突き合わせる）
+        if k != w and len(k) >= 2 and RUN.fullmatch(k):
+            self.add(k, verdict, use, conf, src)
+        if not w or w.startswith("（"):
+            return
+        prev = self.terms.get(w)
+        if prev and prev[0] != verdict:
+            # 同じ語の判定が二か所で食い違う＝正本の枝分かれ。黙って上書きしない
+            self.conflicts.append(f"「{w}」：{prev[3]}（{prev[0]}）と {src}（{verdict}）")
+        if not prev or verdict == "不可":
+            self.terms[w] = (verdict, use, conf, src)
+
+    def _load(self):
+        self.conflicts = []
+        for f in sorted((self.m / "03_世界").glob("*.md")):
+            for c in table_rows(f.read_text(encoding="utf-8"), "語彙"):
+                if len(c) >= 4:
+                    self.add(c[0], c[1], c[2], c[3], f"03_世界/{f.name}")
+        g = self.m / "語彙/一般語.tsv"
+        if g.exists():
+            for line in g.read_text(encoding="utf-8").splitlines():
+                if not line.strip() or line.startswith("#"):
+                    continue
+                c = (line.split("\t") + [""] * 5)[:5]
+                self.add(c[0], c[1] or "可", c[2], c[3], "語彙/一般語.tsv")
+        for kind in ("人物", "物"):
+            for f in sorted((self.m / "05_実体" / kind).glob("*.md")):
+                t = f.read_text(encoding="utf-8")
+                names = {f.stem}
+                h = re.match(r"#\s*(.+)", t)
+                if h:
+                    names |= set(re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", h.group(1))))
+                for c in table_rows(t, "呼び名"):
+                    if len(c) >= 3 and "要確認" not in (c[3] if len(c) > 3 else ""):
+                        for n in re.split(r"[、,→ ]|（.*?）", c[2]):
+                            names |= set(re.findall(r"[一-龥々ヶ]{2,}", n))
+                for n in names:
+                    self.add(n, "可", f"{kind}の名・呼び名", "本作", f"05_実体/{kind}/{f.name}")
+        idx = self.m / "05_実体/INDEX.md"
+        if idx.exists():
+            for line in idx.read_text(encoding="utf-8").splitlines():
+                if line.startswith("| ") and not line.startswith("| 名前") and not line.startswith("|---"):
+                    for n in re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", line.split("|")[1])):
+                        self.add(n, "可", "索引の名", "本作", "05_実体/INDEX.md")
+        s = self.m / "04_秘匿.md"
+        if s.exists():
+            for c in table_rows(s.read_text(encoding="utf-8"), "開示の語"):
+                if len(c) >= 2 and c[1].isdigit():
+                    self.secret[c[0]] = (int(c[1]), c[2] if len(c) > 2 else "")
+
+    def segment(self, run):
+        """run を登録語（2字以上）・接辞・数字で分解する。分解できなければ None。"""
+        n = len(run)
+        best = [None] * (n + 1)
+        best[0] = []
+        for i in range(n):
+            if best[i] is None:
+                continue
+            for j in range(n, i, -1):
+                piece = run[i:j]
+                ok = (len(piece) >= 2 and piece in self.terms) or \
+                     (len(piece) == 1 and (piece in AFFIX or piece in NUM)) or \
+                     (all(ch in NUM for ch in piece))
+                if ok and (best[j] is None or len(best[j]) > len(best[i]) + 1):
+                    best[j] = best[i] + [piece]
+        return best[n]
+
+    def check(self, text, ep=None):
+        body = body_of(text)
+        unreg, bad, cond, secret = Counter(), Counter(), Counter(), Counter()
+        ctx = defaultdict(list)
+        for m in RUN.finditer(body):
+            run = m.group(0)
+            if len(run) < 2:
+                continue
+            seg = self.segment(run)
+            if seg is None:
+                unreg[run] += 1
+                if len(ctx[run]) < 2:
+                    ctx[run].append(body[max(0, m.start() - 12): m.end() + 12].replace("\n", " "))
+                continue
+            for p in seg:
+                v = self.terms.get(p)
+                if v and v[0] == "不可":
+                    bad[p] += 1
+                elif v and v[0] == "条件":
+                    cond[p] += 1
+        # 不可・秘匿の語は、連なりの途中に埋もれていても拾う
+        flat = re.sub(r"\s", "", body)
+        for w, v in self.terms.items():
+            if v[0] == "不可" and w not in bad and flat.count(w):
+                bad[w] += flat.count(w)
+        if ep is not None:
+            for w, (open_ep, why) in self.secret.items():
+                if ep < open_ep and flat.count(w):
+                    secret[w] += flat.count(w)
+        return unreg, bad, cond, secret, ctx
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("work")
+    ap.add_argument("files", nargs="*")
+    ap.add_argument("--ep", type=int, help="話数（秘匿の開示の判定に使う。省略時はファイル名から）")
+    ap.add_argument("--candidates", action="store_true")
+    ap.add_argument("--merge")
+    a = ap.parse_args()
+    reg = Registry(a.work)
+
+    if a.merge:
+        g = reg.m / "語彙/一般語.tsv"
+        g.parent.mkdir(parents=True, exist_ok=True)
+        have = set(reg.terms)
+        add = []
+        for line in Path(a.merge).read_text(encoding="utf-8").splitlines():
+            c = line.split("\t")
+            if len(c) >= 2 and c[0] and not line.startswith("#") and c[0] != "語" and c[0] not in have:
+                if c[1] not in ("可", "条件", "不可"):
+                    sys.exit(f"判定が不正：{line}")
+                add.append("\t".join((c + [""] * 5)[:5]))
+                have.add(c[0])
+        with g.open("a", encoding="utf-8") as fh:
+            if g.stat().st_size == 0:
+                fh.write("# 語\t判定\t用法・代替\t確度\t登録\n")
+            fh.write("".join(x + "\n" for x in add))
+        print(f"{len(add)}語を {g} に足した")
+        return
+
+    if a.candidates:
+        tot, ctxs, first = Counter(), {}, {}
+        for f in a.files:
+            u, _, _, _, ctx = reg.check(Path(f).read_text(encoding="utf-8"))
+            for w, c in u.items():
+                tot[w] += c
+                first.setdefault(w, Path(f).stem)
+                ctxs.setdefault(w, ctx[w])
+        print("語\t出現\t初出\t文脈")
+        for w, c in sorted(tot.items(), key=lambda x: (first[x[0]], -x[1])):
+            print(f"{w}\t{c}\t{first[w]}\t{' ／ '.join(ctxs[w])}")
+        return
+
+    failed = False
+    if reg.conflicts:
+        failed = True
+        print("## 正本の食い違い（同じ語の判定が二か所で違う）")
+        for c in reg.conflicts:
+            print(f"- [ERROR] {c}")
+    for f in a.files:
+        ep = a.ep
+        if ep is None:
+            m = re.search(r"ep(\d+)", Path(f).stem)
+            ep = int(m.group(1)) if m else None
+        u, bad, cond, sec, ctx = reg.check(Path(f).read_text(encoding="utf-8"), ep)
+        print(f"## {f}（語彙の照合）")
+        for w, c in bad.most_common():
+            v = reg.terms[w]
+            print(f"- [ERROR] 不可「{w}」{c}回：{v[1]}（{v[3]}）")
+        for w, c in sec.most_common():
+            print(f"- [ERROR] 秘匿「{w}」{c}回：開示は第{reg.secret[w][0]}話（04_秘匿.md）")
+        if u:
+            print(f"- [ERROR] 未登録の語 {len(u)}種：" + "、".join(f"{w}×{c}" for w, c in u.most_common()))
+            print("  → 正本（03_世界の語彙／語彙/一般語.tsv／実体カード）に登録してから使う。審査は --candidates で")
+        for w, c in cond.most_common():
+            v = reg.terms[w]
+            print(f"- [CHECK] 条件「{w}」{c}回：{v[1]}")
+        if not (bad or sec or u):
+            print("- [INFO] 未登録・不可・秘匿の語なし")
+        failed = failed or bool(bad or sec or u)
+        print()
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
