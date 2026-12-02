@@ -24,7 +24,7 @@ from vocab import Registry, table_rows  # noqa: E402
 
 
 # 経路の正（routecheck.py もこれを読む）。ここに無いものは、名で引かれる人物・物のカードを除き、推敲の経路に載らない
-ALWAYS = ("05_実体/INDEX.md", "01_根幹.md", "04_秘匿.md", "02_作法/style.md", "02_作法/drama.md")
+ALWAYS = ("05_実体/INDEX.md", "05_実体/README.md", "01_根幹.md", "04_秘匿.md", "02_作法/style.md", "02_作法/drama.md")
 ALWAYS_DIRS = ("03_世界",)                      # このフォルダのカードは全部、常に入る
 ALWAYS_WORK = ("bible/ledger.md#未回収", "bible/master-plan.md#8")   # 作品フォルダの記録で常に入る節
 BY_EPISODE = "06_話別補正.md"                  # この表の「話」の欄に当該話を含む行が、自動で入る
