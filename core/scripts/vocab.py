@@ -69,6 +69,8 @@ class Registry:
             self.add(k, verdict, use, conf, src)
         if not w or w.startswith("（"):
             return
+        if len(w) == 1 and not RUN.fullmatch(w):
+            return
         prev = self.terms.get(w)
         if prev and prev[0] != verdict:
             # 同じ語の判定が二か所で食い違う＝正本の枝分かれ。黙って上書きしない
@@ -114,8 +116,9 @@ class Registry:
                 if len(c) >= 2 and c[1].isdigit():
                     self.secret[c[0]] = (int(c[1]), c[2] if len(c) > 2 else "")
 
-    def segment(self, run):
-        """run を登録語（2字以上）・接辞・数字で分解する。分解できなければ None。"""
+    def segment(self, run, kana_after=False):
+        """run を登録語（2字以上）・接辞・数字で分解する。分解できなければ None。
+        kana_after: 連なりの直後が平仮名（送り仮名）なら、末尾の一字は動詞・形容詞の語幹として認める"""
         n = len(run)
         best = [None] * (n + 1)
         best[0] = []
@@ -124,8 +127,9 @@ class Registry:
                 continue
             for j in range(n, i, -1):
                 piece = run[i:j]
-                ok = (len(piece) >= 2 and piece in self.terms) or \
+                ok = (piece in self.terms) or \
                      (len(piece) == 1 and (piece in AFFIX or piece in NUM)) or \
+                     (len(piece) == 1 and kana_after and j == n and i > 0) or \
                      (all(ch in NUM for ch in piece))
                 if ok and (best[j] is None or len(best[j]) > len(best[i]) + 1):
                     best[j] = best[i] + [piece]
@@ -139,7 +143,8 @@ class Registry:
             run = m.group(0)
             if len(run) < 2:
                 continue
-            seg = self.segment(run)
+            nxt = body[m.end(): m.end() + 1]
+            seg = self.segment(run, kana_after=bool(re.match(r"[ぁ-ゖ]", nxt)))
             if seg is None:
                 unreg[run] += 1
                 if len(ctx[run]) < 2:
