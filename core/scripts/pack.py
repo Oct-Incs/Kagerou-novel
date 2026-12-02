@@ -28,6 +28,16 @@ ALWAYS = ("05_実体/INDEX.md", "01_根幹.md", "04_秘匿.md", "02_作法/style
 ALWAYS_DIRS = ("03_世界",)                      # このフォルダのカードは全部、常に入る
 ALWAYS_WORK = ("bible/ledger.md#未回収", "bible/master-plan.md#8")   # 作品フォルダの記録で常に入る節
 BY_EPISODE = "06_話別補正.md"                  # この表の「話」の欄に当該話を含む行が、自動で入る
+PLAN_SECTIONS = ("## 4.", "## 5.", "## 6.")      # master-plan のこれらの節の表で、当該話を指す行が自動で入る
+
+
+def mentions_ep(line, n):
+    """行に「第N話」「第A〜B話」（範囲に N を含む）があるか"""
+    for a, b in re.findall(r"第\s*(\d+)\s*(?:[〜~～\-]\s*第?\s*(\d+))?\s*話", line):
+        lo, hi = int(a), int(b or a)
+        if lo <= n <= hi:
+            return True
+    return False
 
 
 def ep_rows(text, n):
@@ -37,6 +47,9 @@ def ep_rows(text, n):
         if not line.startswith("| ") or line.startswith("| 話") or line.startswith("|---"):
             continue
         cell = line.split("|")[1]
+        if "全話" in cell:
+            out.append(line)
+            continue
         nums = set()
         for a, b in re.findall(r"(\d+)\s*[〜~～\-]\s*(\d+)", cell):
             nums |= set(range(int(a), int(b) + 1))
@@ -119,6 +132,12 @@ def main():
     sec8 = re.split(r"(?m)^## (?!8\.)", sec8)[0]
     mp = [l for l in sec8.splitlines() if l.startswith(f"| {n} |")]
     out.append("# master-plan §8 の当該話の行\n" + ("\n".join(mp) if mp else "（行が無い）"))
+    plan_rows = []
+    for h in PLAN_SECTIONS:
+        if h in mpt:
+            sec = re.split(r"(?m)^## ", mpt[mpt.index(h) + 3:])[0]
+            plan_rows += [l for l in sec.splitlines() if l.startswith("|") and mentions_ep(l, n)]
+    out.append(f"# master-plan §4〜§6 で第{n}話を指す行（承認済みの追加展開・伏線・重点要素の配置）\n" + ("\n".join(plan_rows) if plan_rows else "（無し）"))
     led = read(work / "bible/ledger.md")
     if "## 未回収" in led:
         sec = led[led.index("## 未回収"):]

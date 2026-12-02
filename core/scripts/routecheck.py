@@ -12,6 +12,9 @@
            人物:名・物:名 … 名で引かれる実体カード（その名がカードに属していること）
            開始          … 毎セッションの最初に読む（SESSION_START）
            話:N          … その話を推敲するときに入る（materials/06_話別補正.md の、話の欄に N を含む行）
+           計画:N        … master-plan §4〜§6 の表で第N話を指す行（その話で pack.py が入れる）
+           設計          … 設計の工程（pack.py --for plan）で入る（master-plan の全体）
+           完了          … 一回限りで済んだ手順（経路は要らない。所在は記録のため）
            工程:vocab     … 語彙の登録簿（vocab.py が lint・annotate のたびに照合する）
            工程:<名>      … 工程の道具そのものに組み込まれている（core/scripts・core/agents・core/templates）
 検査に落ちた行が一つでもあれば終了コード1。
@@ -22,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pack import ALWAYS, ALWAYS_DIRS, ALWAYS_WORK, BY_EPISODE, SESSION_START, ep_rows  # noqa: E402
+from pack import ALWAYS, ALWAYS_DIRS, ALWAYS_WORK, BY_EPISODE, PLAN_SECTIONS, SESSION_START, ep_rows, mentions_ep  # noqa: E402
 from vocab import Registry, table_rows  # noqa: E402
 
 work = Path(sys.argv[1])
@@ -95,6 +98,24 @@ for r in rows:
                 for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
                     if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
                         errs.append(f"{i}：第{k}話の行に照合句が無い：「{ph}」（pack.py が第{k}話で入れない）")
+    elif route.startswith("計画:"):
+        k = int(re.findall(r"\d+", route)[0])
+        if rel != "bible/master-plan.md":
+            errs.append(f"{i}：経路 {route} だが、所在が bible/master-plan.md でない")
+        else:
+            rows_k = ""
+            for h in PLAN_SECTIONS:
+                if h in text:
+                    sec = re.split(r"(?m)^## ", text[text.index(h) + 3:])[0]
+                    rows_k += "".join(l for l in sec.splitlines() if l.startswith("|") and mentions_ep(l, k))
+            for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
+                if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
+                    errs.append(f"{i}：master-plan §4〜§6 の第{k}話の行に照合句が無い：「{ph}」")
+    elif route == "設計":
+        if not (rel == "bible/master-plan.md" or rel.startswith("materials/")):
+            errs.append(f"{i}：経路「設計」だが、{rel} は設計の工程で入らない")
+    elif route == "完了":
+        pass
     elif route == "工程:vocab":
         # 語彙の登録簿：lint.py（--plan を含む）・annotate.py が毎回照合する
         if not rel.startswith(("materials/語彙/", "materials/03_世界/", "materials/04_秘匿.md", "materials/05_実体/")):
