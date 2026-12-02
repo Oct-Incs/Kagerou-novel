@@ -11,6 +11,7 @@
   経路   : 常時          … pack.py が常に入れる（ALWAYS・ALWAYS_DIRS・ALWAYS_WORK）
            人物:名・物:名 … 名で引かれる実体カード（その名がカードに属していること）
            開始          … 毎セッションの最初に読む（SESSION_START）
+           工程:vocab     … 語彙の登録簿（vocab.py が lint・annotate のたびに照合する）
            工程:<名>      … 工程の道具そのものに組み込まれている（core/scripts・core/agents・core/templates）
 検査に落ちた行が一つでもあれば終了コード1。
 """
@@ -83,6 +84,10 @@ for r in rows:
     elif route == "開始":
         if not on_start(rel):
             errs.append(f"{i}：経路「開始」だが、{rel} は毎セッションの最初に読むものに無い")
+    elif route == "工程:vocab":
+        # 語彙の登録簿：lint.py（--plan を含む）・annotate.py が毎回照合する
+        if not rel.startswith(("materials/語彙/", "materials/03_世界/", "materials/04_秘匿.md", "materials/05_実体/")):
+            errs.append(f"{i}：経路「工程:vocab」だが、{rel} は vocab.py の登録簿でない")
     elif route.startswith("工程:"):
         if not rel.startswith(("core/scripts/", "core/agents/", "core/templates/", "core/WORKFLOW.md")):
             errs.append(f"{i}：経路「工程」だが、{rel} は工程の道具でない")

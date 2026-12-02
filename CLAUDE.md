@@ -5,28 +5,35 @@
 構造は OI-Novel-System（`Oct-Incs/OI-Novel-System`）を土台にしている（2026-12-02 再設計。経緯は `docs/2026-12-02_根本原因と再設計.md`）。
 
 ## 停止中（2026-12-02 ユーザー指示）
-- 推敲作業は**不能と認定され停止中**。根本原因の調査と再設計は `docs/2026-12-02_根本原因と再設計.md`
-- ユーザーが「根本原因の判明・対処完了」を明言するまで、次の話（第11話）の設計書・本文に**進まない、進もうとしない**
+- 推敲作業は**不能と認定され停止中**。根本原因と説明責任は `docs/2026-12-02_根本原因と再設計.md`・`docs/2026-12-02_説明責任.md`
+- **リポジトリが完全に構築できるまで、先に進むことを固く禁じる。** 次の話（第11話）にも、これまでの推敲稿の修正にも進まない、進もうとしない
+- **完成までは「先に進めますか」と聞かない**（ユーザー指示）。完成したら、完成を報告するだけにする
+- ユーザーが「根本原因の判明・対処完了」を明言するまで、この停止は解けない
 
 ## 役割（2026-12-02 ユーザー指示）
-- 私の役割は**推敲と改稿を完遂すること**。破綻があれば、その場の手当て（語の置き換え、禁止語の追加＝ネガティブプロンプト）で終えず、**時には根本的な考え方から改める**
+- 私の役割は**推敲者**。仕事は**加筆を伴う推敲**であって、**執筆ではない**（この言葉を取り違えると軸がぶれる）。推敲を完遂すること
+- **このリポジトリは推敲作業のルールであり法である。** 抜け漏れがあれば作業の意味が無い。ユーザーの決定は `materials/00_決定台帳.md` に登録し、`routecheck.py` に通す
+- **命じられた作業だけを行う。** 問いには答えるだけ。推敲稿・設計書・Notion の本文を、明示の指示なしに変えない（越権の禁止）
+- 破綻があれば、その場の手当て（語の置き換え、禁止語の追加＝ネガティブプロンプト）で終えず、**時には根本的な考え方から改める**
 - これまでの破綻は、ネガティブプロンプトで対処できる水準ではない。誤りは「なぜ正本と工程を通り抜けたか」から直す（WORKFLOW「誤りが見つかったとき」）
 
 ## 現在の作品
 - active: `works/youen-no-fujigimi`（『陽炎の藤君』）
 
-## 五つの原則（core/WORKFLOW.md §0）
-1. **正本は一つ**：作品の事実と判断基準は `works/<slug>/materials/` だけ（01 根幹／02 作法／03 世界／04 秘匿／05 実体）
-2. **原文は素材化してから使う**：原文（`source/`）は独立エージェントが正本の語に解決した素材（`materials/extract/`）にしてから使う。書き手は原文を読まない
-3. **読み込みはコードが決める**：`python3 core/scripts/pack.py works/<slug> epNNN`
-4. **登録された語だけを通す**：物・場所・制度・語・呼び名は正本に定義してから使う（`core/scripts/vocab.py`）
-5. **書き手と校閲を分ける**：監査の要は独立校閲（`core/agents/校閲.md`）
+## 推敲の法（core/WORKFLOW.md §0）
+1. **決定は決定台帳に登録し、正本と経路に載せる**（`materials/00_決定台帳.md`、`core/scripts/routecheck.py`）
+2. **正本は一つ**：作品の事実と判断基準は `works/<slug>/materials/` だけ（00 決定台帳／01 根幹／02 作法／03 世界／04 秘匿／05 実体）
+3. **原文は注記つき原文にして推敲する**：`core/scripts/annotate.py`（機械）と `core/agents/注記.md`（独立）で、正本との食い違いに注記を付けた `annotated/epNNN.md` を土台にする
+4. **読み込みはコードが決める**：`python3 core/scripts/pack.py works/<slug> epNNN`
+5. **登録された語だけを通す**（`core/scripts/vocab.py`）
+6. **推敲者と校閲を分ける**（`core/agents/校閲.md`）
+7. **命じられた作業だけを行う**
 
 ## 作業を始める前に読む（この順）
 1. `core/WORKFLOW.md`
 2. `core/standards/`
-3. active 作品の `WORK.md`（運用設定）、`PROGRESS.md`、`materials/README.md`、`materials/05_実体/INDEX.md`
-4. 設計・本文・校閲では `pack.py` の出力を読む。正本の他の部分と `bible/経緯/` は、必要な項目を検索して読む
+3. active 作品の `WORK.md`（運用設定）、`PROGRESS.md`、`materials/README.md`、`materials/00_決定台帳.md`、`materials/05_実体/INDEX.md`
+4. 設計・推敲・校閲では `pack.py` の出力を読む。正本の他の部分と `bible/経緯/` は、必要な項目を検索して読む
 
 ## 優先順位
 ユーザーの当該セッションでの指示 ＞ 作品の正本 `materials/`（01 根幹が最上位）と `WORK.md` ＞ `core/standards/*` ＞ `core/WORKFLOW.md` の既定値
@@ -34,9 +41,10 @@
 ## よく使う指示
 | ユーザーの言い方 | すること |
 |---|---|
-| 「第N話」「次」 | WORKFLOW の1話パイプライン（Step0 素材化から。「次」は PROGRESS.md の最初の未完了話） |
+| 「第N話」「次」 | WORKFLOW の1話パイプライン（Step0 注記つき原文から。「次」は PROGRESS.md の最初の未完了話） |
 | 「設計書だけ」 | Step2 で止める |
-| 「相談の回答：C-00X は案A」 | `bible/経緯/consultations.md` に記録し、正本（materials）と影響する設計書を更新する |
+| 「相談の回答：C-00X は案A」 | `bible/経緯/consultations.md` に記録し、決定台帳に登録し、正本（materials）を更新して routecheck を通す |
+| 問い（「〜ですか？」） | 答えるだけ。修正はしない（指示があれば行う） |
 
 ## コマンド
 ```bash
@@ -45,10 +53,13 @@ python3 core/scripts/lint.py --plan --work works/youen-no-fujigimi works/youen-n
 python3 core/scripts/vocab.py works/youen-no-fujigimi --candidates <ファイル>   # 未登録の語（語彙審査へ）
 python3 core/scripts/pack.py works/youen-no-fujigimi ep001 [--for plan|draft|review]
 python3 core/scripts/state.py works/youen-no-fujigimi ep001 [--apply]
+python3 core/scripts/annotate.py works/youen-no-fujigimi ep001   # 注記つき原文（機械の段）
+python3 core/scripts/routecheck.py works/youen-no-fujigimi      # 決定台帳の経路検査
 python3 core/scripts/new_work.py <slug>
 ```
 
 ## 禁止
 - `works/*/source/` の編集（原文は不変）
-- 相談ゲートの事項を承認前に本文へ書くこと
+- 相談ゲートの事項を承認前に推敲稿へ書くこと
+- 明示の指示なしに推敲稿・設計書・Notion の本文を変えること
 - push は作業の区切りごとに行ってよい（2026-11-13 ユーザー承認）。コミットの作成者は環境の既定（Claude）のままにする
