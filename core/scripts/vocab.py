@@ -59,6 +59,7 @@ class Registry:
         self.work = Path(work)
         self.m = self.work / "materials"
         self.terms = {}          # 語 -> (判定, 用法, 確度, 出所)
+        self.owners = {}         # 語 -> その語を定義しているカード（05_実体・03_世界）の一覧
         self.secret = {}         # 語 -> (開示話, 秘密)
         self._load()
 
@@ -71,6 +72,10 @@ class Registry:
             return
         if len(w) == 1 and not RUN.fullmatch(w):
             return
+        if src.startswith(("05_実体/人物/", "05_実体/物/", "03_世界/")):
+            self.owners.setdefault(w, [])
+            if src not in self.owners[w]:
+                self.owners[w].append(src)
         prev = self.terms.get(w)
         if prev and prev[0] != verdict:
             # 同じ語の判定が二か所で食い違う＝正本の枝分かれ。黙って上書きしない
@@ -101,7 +106,7 @@ class Registry:
                 for c in table_rows(t, "呼び名"):
                     if len(c) >= 3 and "要確認" not in (c[3] if len(c) > 3 else ""):
                         for n in re.split(r"[、,→ ]|（.*?）", c[2]):
-                            names |= set(re.findall(r"[一-龥々ヶ]{2,}", n))
+                            names |= set(re.findall(r"[一-龥々ヶ]{2,}" if kind == "人物" else r"[一-龥々ヶ]+", n))
                 for n in names:
                     self.add(n, "可", f"{kind}の名・呼び名", "本作", f"05_実体/{kind}/{f.name}")
         idx = self.m / "05_実体/INDEX.md"

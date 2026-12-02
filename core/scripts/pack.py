@@ -47,14 +47,18 @@ def main():
     if a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
     scan = extract + "\n" + plan
+    if a.purpose == "review":
+        # 校閲は本文に出るものすべてを照らす。本文に出た実体・世界のカードを漏らさない
+        scan += "\n" + read(work / f"drafts/{ep}.md")
 
     reg = Registry(work)
     # 語 → それが属するカード
     cards = []
-    for w, (verdict, use, conf, src) in sorted(reg.terms.items(), key=lambda x: -len(x[0])):
-        if src.startswith(("05_実体/人物/", "05_実体/物/", "03_世界/")) and w in scan:
-            if src not in cards:
-                cards.append(src)
+    for w, srcs in sorted(reg.owners.items(), key=lambda x: -len(x[0])):
+        if w in scan:
+            for src in srcs:
+                if src not in cards:
+                    cards.append(src)
     # 船・海が出る話には、世界の船と海のカードを必ず入れる（物のカードが船なら）
     if any(c.startswith("05_実体/物/") for c in cards):
         for c in ("03_世界/船.md",):
