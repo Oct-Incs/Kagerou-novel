@@ -11,6 +11,7 @@
   経路   : 常時          … pack.py が常に入れる（ALWAYS・ALWAYS_DIRS・ALWAYS_WORK）
            人物:名・物:名 … 名で引かれる実体カード（その名がカードに属していること）
            開始          … 毎セッションの最初に読む（SESSION_START）
+           話:N          … その話を推敲するときに入る（materials/06_話別補正.md の、話の欄に N を含む行）
            工程:vocab     … 語彙の登録簿（vocab.py が lint・annotate のたびに照合する）
            工程:<名>      … 工程の道具そのものに組み込まれている（core/scripts・core/agents・core/templates）
 検査に落ちた行が一つでもあれば終了コード1。
@@ -21,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pack import ALWAYS, ALWAYS_DIRS, ALWAYS_WORK, SESSION_START  # noqa: E402
+from pack import ALWAYS, ALWAYS_DIRS, ALWAYS_WORK, BY_EPISODE, SESSION_START, ep_rows  # noqa: E402
 from vocab import Registry, table_rows  # noqa: E402
 
 work = Path(sys.argv[1])
@@ -84,6 +85,16 @@ for r in rows:
     elif route == "開始":
         if not on_start(rel):
             errs.append(f"{i}：経路「開始」だが、{rel} は毎セッションの最初に読むものに無い")
+    elif route.startswith("話:"):
+        nums = [int(x) for x in re.findall(r"\d+", route)]
+        if rel != f"materials/{BY_EPISODE}":
+            errs.append(f"{i}：経路 {route} だが、所在が materials/{BY_EPISODE} でない")
+        else:
+            for k in nums[:1]:
+                rows_k = "".join(ep_rows(text, k))
+                for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
+                    if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
+                        errs.append(f"{i}：第{k}話の行に照合句が無い：「{ph}」（pack.py が第{k}話で入れない）")
     elif route == "工程:vocab":
         # 語彙の登録簿：lint.py（--plan を含む）・annotate.py が毎回照合する
         if not rel.startswith(("materials/語彙/", "materials/03_世界/", "materials/04_秘匿.md", "materials/05_実体/")):

@@ -27,6 +27,23 @@ from vocab import Registry, table_rows  # noqa: E402
 ALWAYS = ("05_実体/INDEX.md", "01_根幹.md", "04_秘匿.md", "02_作法/style.md", "02_作法/drama.md")
 ALWAYS_DIRS = ("03_世界",)                      # このフォルダのカードは全部、常に入る
 ALWAYS_WORK = ("bible/ledger.md#未回収", "bible/master-plan.md#8")   # 作品フォルダの記録で常に入る節
+BY_EPISODE = "06_話別補正.md"                  # この表の「話」の欄に当該話を含む行が、自動で入る
+
+
+def ep_rows(text, n):
+    """06_話別補正.md の表から、話の欄に n を含む行を返す"""
+    out = []
+    for line in text.splitlines():
+        if not line.startswith("| ") or line.startswith("| 話") or line.startswith("|---"):
+            continue
+        cell = line.split("|")[1]
+        nums = set()
+        for a, b in re.findall(r"(\d+)\s*[〜~～\-]\s*(\d+)", cell):
+            nums |= set(range(int(a), int(b) + 1))
+        nums |= {int(x) for x in re.findall(r"\d+", re.sub(r"\d+\s*[〜~～\-]\s*\d+", "", cell))}
+        if n in nums:
+            out.append(line)
+    return out
 SESSION_START = ("CLAUDE.md", "core/WORKFLOW.md", "core/standards/", "WORK.md", "PROGRESS.md",
                  "materials/README.md", "materials/00_決定台帳.md", "materials/05_実体/INDEX.md")
 
@@ -75,6 +92,8 @@ def main():
         t = read(m / fixed)
         if t:
             out.append(f"<!-- materials/{fixed} -->\n" + t)
+    rows_ep = ep_rows(read(m / BY_EPISODE), n)
+    out.append(f"<!-- materials/{BY_EPISODE}（第{n}話にかかる行） -->\n# 第{n}話にかかる話別の補正\n| 話 | 補正（原文 → 正） | 根拠 |\n|---|---|---|\n" + ("\n".join(rows_ep) if rows_ep else "（無し）"))
     people = [c for c in cards if c.startswith("05_実体/人物/")]
     things = [c for c in cards if c.startswith("05_実体/物/")]
     worlds = [c for c in cards if c.startswith("03_世界/")]
