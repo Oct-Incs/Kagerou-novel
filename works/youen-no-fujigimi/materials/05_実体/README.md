@@ -16,7 +16,7 @@
 
 ## 読み方
 - 毎回読む：`INDEX.md`
-- その話で読む：`python3 core/scripts/pack.py works/youen-no-fujigimi epNNN` が、素材と設計書に出る人物・物の名から**自動で**集めたカード
+- その話で読む：`python3 core/scripts/pack.py works/youen-no-fujigimi epNNN` が、注記つき原文・設計書・（校閲では）推敲稿に出る人物・物の名から**自動で**集めたカード
 - 必要なときだけ：`bible/経緯/canon.md`（補正リスト K-xx、史実の考証、呼称の全表、地位の推移の全表）
 
 ## 雛形
