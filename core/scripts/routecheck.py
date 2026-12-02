@@ -89,10 +89,10 @@ for r in rows:
         errs.append(f"{i}：所在が無い：{loc}")
         continue
     text = p.read_text(encoding="utf-8")
-    flat = re.sub(r"\s", "", text)
+    flat = re.sub(r"\s", "", text).replace("|", "｜")   # 表のセルの区切りは照合句の中で「｜」と書く
     for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
-        if len(re.sub(r"\s", "", ph)) < 5:
-            errs.append(f"{i}：照合句が短すぎる（5字以上。偶然の一致を防ぐ）：「{ph}」")
+        if len(re.sub(r"\s", "", ph)) < 6:
+            errs.append(f"{i}：照合句が短すぎる（6字以上。偶然の一致を防ぐ）：「{ph}」")
         if re.sub(r"\s", "", ph) not in flat:
             errs.append(f"{i}：照合句が所在に無い：「{ph}」（{loc}）")
     rel = loc.strip("` ")

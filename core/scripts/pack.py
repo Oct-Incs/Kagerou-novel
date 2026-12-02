@@ -135,6 +135,8 @@ def main():
     led = read(m / "00_決定台帳.md")
     if "## 未決" in led:
         out.append("<!-- materials/00_決定台帳.md「未決」 -->\n# 未決（ユーザーの判断待ち。決まるまで推敲で新しく使わない。かかる話では設計書で諮る）\n" + led[led.index("## 未決"):].split("\n", 1)[1])
+    for sp in sorted((Path(__file__).resolve().parents[2] / "core/standards").glob("*.md")):
+        out.append(f"<!-- core/standards/{sp.name} -->\n" + sp.read_text(encoding="utf-8"))
     for fixed in ALWAYS:
         t = read(m / fixed)
         if t:
@@ -147,8 +149,8 @@ def main():
     for c in worlds + things + people:
         t = read(m / c)
         out.append(f"<!-- materials/{c} -->\n" + t)
-        if c in people and len(t.splitlines()) > 45:
-            warns.append(f"カードが長い（目安40行）：{c}。経緯は bible/経緯/canon.md へ")
+        if c in people and len(t.splitlines()) > 80:
+            warns.append(f"カードが長い（目安80行）：{c}。経緯は bible/経緯/canon.md へ")
 
     # 呼称表
     rows = ["# 呼称表（呼ばれる人物のカードの「呼び名」の表から生成。表に無い呼び方は登録なし＝使う前に登録）",

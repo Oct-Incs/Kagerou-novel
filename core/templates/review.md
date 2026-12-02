@@ -8,7 +8,7 @@ chars: 0
 
 ## 1. lint と語彙の照合の結果
 ```
-（python3 core/scripts/lint.py drafts/epNNN.md --work works/<slug> の出力をそのまま貼る。語彙の照合を含む）
+（python3 core/scripts/lint.py works/<slug>/drafts/epNNN.md --work works/<slug> の出力をそのまま貼る。語彙の照合を含む）
 ```
 - 未登録・不可・秘匿の語：0 であること（未登録は語彙審査を経て正本に登録してから）
 
