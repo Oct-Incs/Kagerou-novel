@@ -65,6 +65,7 @@ python3 core/scripts/new_work.py <slug>
 - 読み込みの補助に独立エージェントを使ってよい（2026-11-13）
 
 ## 禁止
+- （機械の守り）`git config core.hooksPath .githooks` を、クローンのたびに一度実行する。停止中の作品の drafts/・plans/ と、原文 source/ の変更はコミットできない
 - `works/*/source/` の編集（原文は不変）
 - 相談ゲートの事項を承認前に推敲稿へ書くこと
 - 明示の指示なしに推敲稿・設計書・Notion の本文を変えること

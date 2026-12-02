@@ -1,0 +1,23 @@
+#!/bin/sh
+# 推敲の法（core/WORKFLOW.md §0）：停止中の作品の推敲稿・設計書の変更と、原文（source/）の変更をコミットさせない。
+# 有効にする：git config core.hooksPath .githooks（クローンのたびに一度）
+python3 - <<'PY'
+import re, subprocess, sys
+sys.path.insert(0, "core/scripts")
+from law import halted
+files = subprocess.run(["git", "diff", "--cached", "--name-only"], capture_output=True, text=True).stdout.split()
+bad = []
+for f in files:
+    m = re.match(r"works/([^/]+)/(drafts|plans|source)/", f)
+    if not m:
+        continue
+    if m.group(2) == "source":
+        bad.append(f"{f}：原文（source/）は不変（CLAUDE.md の禁止）")
+        continue
+    h = halted(f"works/{m.group(1)}")
+    if h is not None:
+        bad.append(f"{f}：作品 {m.group(1)} は停止中（{h[:60]}）")
+if bad:
+    print("[pre-commit] 推敲の法によりコミットしない：\n- " + "\n- ".join(bad))
+    sys.exit(1)
+PY
