@@ -65,6 +65,9 @@ for r in rows:
     if i in ids:
         errs.append(f"{i}：ID が重複")
     ids.add(i)
+    if loc.strip("` ").endswith("00_決定台帳.md"):
+        errs.append(f"{i}：所在が決定台帳そのもの（自己参照）。決定の中身を書いた正本のファイルを所在にする")
+        continue
     p = resolve(loc)
     if not p:
         errs.append(f"{i}：所在が無い：{loc}")

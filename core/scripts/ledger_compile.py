@@ -31,6 +31,7 @@ for rel in ("WORK.md", "PROGRESS.md", "bible/ledger.md", "bible/master-plan.md")
 for p in [ROOT / "CLAUDE.md", ROOT / "core/WORKFLOW.md"] + list((ROOT / "core/standards").glob("*.md")) + \
         list((ROOT / "core/scripts").glob("*.py")) + list((ROOT / "core/agents").glob("*.md")) + list((ROOT / "core/templates").glob("*.md")):
     cands[str(p.relative_to(ROOT))] = p
+cands.pop("materials/00_決定台帳.md", None)   # 台帳そのものは所在にしない（自己参照になる）
 texts = {k: v.read_text(encoding="utf-8") for k, v in cands.items() if v.exists()}
 flats = {k: flat(v) for k, v in texts.items()}
 
