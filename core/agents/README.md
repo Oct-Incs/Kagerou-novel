@@ -4,7 +4,7 @@
 
 | 指示書 | いつ | 読ませるもの | 読ませないもの | 出力 |
 |---|---|---|---|---|
-| `注記.md` | 1話の工程の最初（Step0、機械の注記の後） | 注記つき原文 `annotated/epNNN.md`、`pack.py --for plan` の出力 | 推敲稿、設計書 | `annotated/epNNN.md` の「独立注記」の節 |
+| `注記.md` | 1話の工程の最初（Step0、機械の注記の後） | 注記つき原文 `annotated/epNNN.md`、`pack.py --for annotate` の出力 | 推敲稿、設計書 | `annotated/epNNN.md` の「独立注記」の節 |
 | `校閲.md` | 推敲稿を作った後（Step4） | 推敲稿、設計書、読み込みパック（`pack.py --for review`。注記つき原文を含む）、語彙の照合結果 | 注記の無い原文、推敲者の説明・弁明 | `reviews/epNNN.md` の校閲の節 |
 | `語彙審査.md` | 未登録の語が出たとき | 未登録の語の一覧（`vocab.py --candidates`）、世界カード | 原文 | 審査済みの語の TSV |
 

@@ -22,10 +22,13 @@
 判定: 可／条件／不可
 """
 import argparse
+import os
 import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 RUN = re.compile(r"[一-龥々〆ヶ]+")
 # 名詞に付く一字の接辞・助数の字。これだけは単独で登録しなくても分解に使える
@@ -107,26 +110,35 @@ class Registry:
                 names = {f.stem}
                 h = re.match(r"#\s*(.+)", t)
                 if h:
-                    names |= set(re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", h.group(1))))
+                    # 見出しの別名（→ 影教 → 尼子教定 など）。カード名の一部（「堂前影久の母」の「堂前影久」）は取らない
+                    head = re.split(r"[※。]", h.group(1))[0]          # 見出しの注記（※…）は名として読まない
+                    for n in re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", head)):
+                        if n == f.stem or n not in f.stem:
+                            names.add(n)
                 for c in table_rows(t, "呼び名"):
                     if len(c) >= 3 and not re.search(r"要確認|要決定|未決", (c[3] if len(c) > 3 else "") + c[2]):
                         for item in re.split(r"[、,／/]|→", re.sub(r"（.*?）", "", c[2])):
                             item = item.strip().strip("「」『』")
                             if not item or len(item) > 8:      # 句（台詞の一部など）は名として扱わない
                                 continue
-                            if RUN.fullmatch(item):
-                                if len(item) >= 2:
-                                    names.add(item)
-                                else:                           # 一字の別名（船など）は pack の引き当てにだけ使う
+                            runs = re.findall(r"[一-龥々ヶ]+", item)
+                            if RUN.fullmatch(item) and len(item) == 1:
+                                if kind == "物":               # 物の一字の別名（船など）は pack の引き当てにだけ使う
                                     self.owners.setdefault(item, [])
                                     if src not in self.owners[item]:
                                         self.owners[item].append(src)
+                                continue                       # 人物の一字の呼び名（殿・若）は引き当てにも語にも使わない
+                            for r in runs:                      # 仮名まじりの呼び名（堂前屋の旦那、中村の御所）は漢字の連なりを取る
+                                if len(r) >= 2:
+                                    names.add(r)
                 for n in names:
                     if n in self.terms and not self.terms[n][3].startswith("05_実体"):
-                        # 語彙の判定（03_世界・一般語）を実体の名で上書きしない。所有だけ記録する
-                        self.owners.setdefault(n, [])
-                        if src not in self.owners[n]:
-                            self.owners[n].append(src)
+                        # 語彙の判定（03_世界・一般語）を実体の名で上書きしない。地名・一般語はカードの引き当てにも使わない
+                        # （「日向」で明智光秀〈日向守〉を引かない）。ただしカード名そのものは引き当てに使う
+                        if n == f.stem:
+                            self.owners.setdefault(n, [])
+                            if src not in self.owners[n]:
+                                self.owners[n].append(src)
                         continue
                     self.add(n, "可", f"{kind}の名・呼び名", "本作", src)
         idx = self.m / "05_実体/INDEX.md"
@@ -204,6 +216,8 @@ def main():
     reg = Registry(a.work)
 
     if a.merge:
+        from law import stop_if_halted
+        stop_if_halted(a.work, "vocab.py --merge（正本の登録簿への書き込み）")
         g = reg.m / "語彙/一般語.tsv"
         g.parent.mkdir(parents=True, exist_ok=True)
         have = set(reg.terms)

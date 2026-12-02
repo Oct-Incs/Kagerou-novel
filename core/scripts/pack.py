@@ -12,6 +12,7 @@
   呼称表    : 入れた人物カードの「呼び名」の表を一つにまとめる（表に無い呼び方は「登録なし」）
   前の話    : recap.md の直前2話の節、直前1話の推敲稿の結び（末尾40行）
   土台      : 注記つき原文（annotated/epNNN.md）。注記の無い原文 source/ は入れない
+--for annotate は Step0 の独立の段（注記エージェント）専用：停止と routecheck の関門は残し、未登録と独立注記の関門だけ外す。
 --for plan では設計書が未作成でもよい。
 """
 import argparse
@@ -70,7 +71,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("work")
     ap.add_argument("ep")
-    ap.add_argument("--for", dest="purpose", default="draft", choices=["plan", "draft", "review"])
+    ap.add_argument("--for", dest="purpose", default="draft", choices=["annotate", "plan", "draft", "review"])
     ap.add_argument("--audit", action="store_true",
                     help="監査・検証のための読み出し（停止中・Step0 未了でも出す）。推敲の工程では使わない")
     a = ap.parse_args()
@@ -94,11 +95,19 @@ def main():
     if not annotated:
         gate.append(f"注記つき原文 annotated/{ep}.md が無い（Step0 の機械の段：annotate.py）")
     else:
-        mm = re.search(r"未登録 (\d+)", annotated)
-        if mm and int(mm.group(1)) > 0:
-            gate.append(f"注記つき原文に未登録の語が {mm.group(1)} 残っている（語彙審査を経て正本へ登録し、annotate.py をやり直す）")
-        if "## 独立注記" not in annotated or re.search(r"## 独立注記[^\n]*\n+\s*（未記入）", annotated):
-            gate.append("注記つき原文の「独立注記」が未記入（Step0 の独立の段：core/agents/注記.md）")
+        # 未登録は、注記を作った時の数ではなく、今の登録簿で原文をその場で照らし直して数える（登録簿の変化に追随する）
+        src = read(work / f"source/{ep}.md")
+        from vocab import Registry as _R
+        unreg_now = len(_R(work).check(src)[0]) if src else 0
+        if unreg_now > 0:
+            gate.append(f"原文に、今の登録簿で未登録の語が {unreg_now} 種ある（語彙審査を経て正本へ登録し、annotate.py をやり直す）")
+        ind = annotated[annotated.index("## 独立注記"):] if "## 独立注記" in annotated else ""
+        if a.purpose != "annotate":
+            if not ind or re.search(r"## 独立注記[^\n]*\n+\s*（未記入）", annotated):
+                gate.append("注記つき原文の「独立注記」が未記入（Step0 の独立の段：pack.py --for annotate を注記エージェントに渡す）")
+            n_unreg_ind = len(re.findall(r"^- \[未登録\]", ind, flags=re.M))
+            if n_unreg_ind:
+                gate.append(f"独立注記に［未登録］が {n_unreg_ind} 件ある（正本へ登録して、独立注記のその行を「登録済み」に直す）")
     if gate:
         msg = "[pack] Step0 が済んでいない。推敲の工程に進まない：\n- " + "\n- ".join(gate)
         if not a.audit:

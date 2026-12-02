@@ -33,17 +33,18 @@ rows = table_rows(plan, "状態の変化")
 if not rows:
     sys.exit("設計書に「## 状態の変化」の表が無い")
 ent = work / "materials/05_実体"
+writes, errors = [], []
 for r in rows:
     name, now = r[0], r[1]
     learned = r[2] if len(r) > 2 else ""
     f = next((p for p in (ent / "人物" / f"{name}.md", ent / "物" / f"{name}.md") if p.exists()), None)
     if not f:
-        print(f"[ERROR] カードが無い：{name}（先に 05_実体 に作る）")
+        errors.append(f"カードが無い：{name}（先に 05_実体 に作る）")
         continue
     t = f.read_text(encoding="utf-8")
     new = f"- 現在（第{n}話まで）：{now}"
     if re.search(r"^- 現在[：:]", t, flags=re.M):
-        print(f"[ERROR] {f.relative_to(work)}：「- 現在：」の書式が違う。「- 現在（第N話まで）：」に直してから反映する")
+        errors.append(f"{f.relative_to(work)}：「- 現在：」の書式が違う。「- 現在（第N話まで）：」に直してから反映する")
         continue
     m = re.search(r"^- 現在（第(\d+)話まで）：(.*)$", t, flags=re.M)
     if m:
@@ -62,6 +63,12 @@ for r in rows:
             t2 = t2.rstrip("\n") + "\n\n## 知っていること（誰が何を知っているか。校閲の根拠）\n" + line + "\n"
         print(f"  知ったこと：{line}")
     print(f"{f.relative_to(work)}：{new}")
-    if apply:
+    writes.append((f, t2))
+for e in errors:
+    print(f"[ERROR] {e}")
+if errors:
+    sys.exit("誤りがあるので何も反映しない（全部直してからやり直す）")
+if apply:
+    for f, t2 in writes:
         f.write_text(t2, encoding="utf-8")
 print("（--apply で反映）" if not apply else "反映した")

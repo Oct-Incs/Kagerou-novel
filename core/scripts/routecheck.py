@@ -170,6 +170,13 @@ for r in und:
         for k in ([1] if "全話" in r[3] else [int(x) for x in re.findall(r"\d+", r[3])]):
             if r[0] not in "".join(ep_rows(t06, k)):
                 errs.append(f"{r[0]}：未決のかかる話 第{k}話の 06 の行に「{r[0]}」が無い（その話の推敲で目に入らない）")
+# 06 の〔要決定〕のまま、決定台帳に決定がある K-番号（決まったのに未決の印が残っている）
+for line in t06.split("\n"):
+    mk = re.search(r"canon (K-\d+[a-z]?) \|\s*$", line)
+    if mk and "〔要決定〕" in line:
+        hit = [r[0] for r in rows if len(r) > 2 and re.search(rf"\b{mk.group(1)}\b", r[2])]
+        if hit:
+            errs.append(f"06 の {mk.group(1)} が〔要決定〕のままだが、決定台帳に決定がある（{'・'.join(hit[:3])}）")
 # 語彙の正本の食い違い
 if reg.conflicts:
     for c in reg.conflicts:
