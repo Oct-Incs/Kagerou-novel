@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vocab import RUN, Registry, strip_ruby  # noqa: E402
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from law import stop_if_halted, parse_ep, need_source  # noqa: E402
+from law import stop_if_halted, parse_ep, need_source, fingerprint  # noqa: E402
 
 work = Path(sys.argv[1])
 stop_if_halted(work, "annotate.py（注記つき原文）")
@@ -32,6 +32,8 @@ if out_path.exists():
     if "## 独立注記" in old:
         keep = old[old.index("## 独立注記"):]
 
+# 原文の前付け（--- … ---）は本文ではないので取る（注記つき原文の前付けと二重にしない）
+src = re.sub(r"\A---\n.*?\n---\n", "", src, flags=re.S)
 text = strip_ruby(src)
 counts = {"不可": 0, "条件": 0, "未登録": 0, "秘匿": 0}
 seen_cond = set()
@@ -92,6 +94,7 @@ source: source/{ep}.md
 > 推敲の土台。原文の本文はそのまま。注記は正本（materials/）との照合の結果で、推敲ではすべて正本に沿って直す。
 > 機械の注記：不可 {counts['不可']}／条件 {counts['条件']}／未登録 {counts['未登録']}／秘匿 {counts['秘匿']}
 > 未登録が 0 でない限り、設計に進まない（語彙審査を経て正本に登録する）。
+> 照合の指紋：{fingerprint(work, n, _key)}（原文・語彙の登録簿・06 の当該話の行から。変われば pack.py が「注記が古い」で止める）
 
 """
 if not keep:

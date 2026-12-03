@@ -14,9 +14,13 @@
            話:N          … その話を推敲するときに入る（materials/06_話別補正.md の、話の欄に N を含む行）
            計画:N        … master-plan §4〜§6 の表で第N話を指す行（その話で pack.py が入れる）
            設計          … 設計の工程（pack.py --for plan）で入る（master-plan の全体）
+           設計書:N      … 第N話の設計書 plans/epNNN.md の §9（pack.py が第N話で設計書を全文入れる）
            完了          … 一回限りで済んだ手順（経路は要らない。所在は記録のため）
            工程:vocab     … 語彙の登録簿（vocab.py が lint・annotate のたびに照合する）
            工程:<名>      … 工程の道具そのものに組み込まれている（core/scripts・core/agents・core/templates）
+ほかに：一行に複数の決定（①②…）を持つ行は項目の数だけ照合句を持つか、設計書:N の行（DP-）に ID が書かれていること。
+生年の決定は照合句に年の数字を含むこと。ユーザーの回答を持つ設計書・監査記録は、設計書:N の行で登録されていること。
+未決の「所在」は実在するパスであること。
 検査に落ちた行が一つでもあれば終了コード1。
 """
 import re
@@ -121,18 +125,28 @@ for r in rows:
                         errs.append(f"{i}：第{k}話の行に照合句が無い：「{ph}」（pack.py が第{k}話で入れない）")
     elif route.startswith("計画:"):
         ks = [int(x) for x in re.findall(r"\d+", route)]
-        k = ks[0]
         if rel != "bible/master-plan.md":
             errs.append(f"{i}：経路 {route} だが、所在が bible/master-plan.md でない")
         else:
-            rows_k = ""
-            for h in PLAN_SECTIONS:
-                if h in text:
-                    sec = re.split(r"(?m)^## ", text[text.index(h) + 3:])[0]
-                    rows_k += "".join(l for l in sec.splitlines() if l.startswith("|") and mentions_ep(l, k))
+            for k in ks:
+                rows_k = ""
+                for h in PLAN_SECTIONS:
+                    if h in text:
+                        sec = re.split(r"(?m)^## ", text[text.index(h) + 3:])[0]
+                        rows_k += "".join(l for l in sec.splitlines() if l.startswith("|") and mentions_ep(l, k))
+                for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
+                    if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
+                        errs.append(f"{i}：master-plan §4〜§6 の第{k}話の行に照合句が無い：「{ph}」")
+    elif route.startswith("設計書:"):
+        ks = [int(x) for x in re.findall(r"\d+", route)]
+        if len(ks) != 1 or rel != f"plans/ep{ks[0]:03d}.md":
+            errs.append(f"{i}：経路 {route} だが、所在が plans/ep{(ks or [0])[0]:03d}.md でない")
+        else:
+            s9 = text[text.index("## 9."):] if "## 9." in text else ""
+            s9 = re.sub(r"\s", "", re.split(r"(?m)^## (?!9\.)", s9)[0]).replace("|", "｜")
             for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
-                if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
-                    errs.append(f"{i}：master-plan §4〜§6 の第{k}話の行に照合句が無い：「{ph}」")
+                if re.sub(r"\s", "", ph) not in s9:
+                    errs.append(f"{i}：設計書 §9 に照合句が無い：「{ph}」（設計書を書き直したときは、承認済みの項目を §9 に残す）")
     elif route == "設計":
         if not (rel == "bible/master-plan.md" or on_always(rel, text, [x.strip() for x in phrases.split("／") if x.strip()])):
             errs.append(f"{i}：経路「設計」だが、{rel} は設計の工程で入らない")
@@ -150,6 +164,41 @@ for r in rows:
         continue
     ok += 1 if not any(e.startswith(i + "：") for e in errs) else 0
 
+# 一行に複数の決定（①②…）：項目の数だけ照合句を持つか、設計書:N の行（DP-）に ID が書かれていること
+dp_text = "".join(r[1] for r in rows if len(r) > 5 and r[5].startswith("設計書:"))
+for r in rows:
+    if len(r) < 6:
+        continue
+    n_items = len(set(re.findall(r"[①-⑳]", r[1])))
+    n_ph = len([x for x in r[4].split("／") if x.strip()])
+    if n_items > n_ph and r[0] not in dp_text:
+        errs.append(f"{r[0]}：決定が{n_items}項目あるのに照合句が{n_ph}つ（項目ごとの照合句を置くか、設計書:N の行に ID を書く）")
+    # 生年の決定は、照合句に年の数字を含むこと（中身を証明する句にする）
+    if re.search(r"生年は|[0-9]{4}）?\s*生|年（[0-9]{4}）生", r[1]) and not r[1].startswith("〔上書き"):
+        if not any(re.search(r"[0-9０-９]{4}|[一二三四五六七八九十]+年", x) for x in r[4].split("／")):
+            errs.append(f"{r[0]}：生年の決定だが、照合句に年の数字が無い（年の数字を含む句を置く）")
+# 年齢・生年の決定の主語と所在のカードが同じ人物であること（短い早見の句が別人のカードに偶然一致して合格するのを防ぐ）
+_names = sorted([q.stem for q in (work / "materials/05_実体/人物").glob("*.md")], key=len, reverse=True)
+for r in rows:
+    if len(r) < 6 or r[1].startswith("〔上書き"):
+        continue
+    d = re.sub(r"^(〔[^〕]*〕)+", "", r[1])
+    d = re.sub(r"^C-\d+(?:-\d+)?：", "", d)
+    if not re.search(r"生|早見", d):
+        continue
+    subj = next((x for x in _names if d.startswith(x)), None)
+    if subj and r[3].startswith("materials/05_実体/人物/") and Path(r[3]).stem != subj:
+        errs.append(f"{r[0]}：決定の主語は{subj}だが、所在は{Path(r[3]).stem}のカード（年齢の句が別人に一致していないか。本人のカードを所在にする）")
+# 設計書・監査記録で受けた決定（N-23）：「ユーザーの回答」を持つ文書は、設計書:N の行で登録されていること
+dp_routes = {r[5] for r in rows if len(r) > 5}
+for d in ("plans", "reviews"):
+    for f in sorted((work / d).glob("ep*.md")):
+        if re.search(r"(?m)^#+\s*ユーザーの回答|\*\*ユーザーの回答", f.read_text(encoding="utf-8")):
+            mm = re.match(r"ep0*(\d+)", f.stem)
+            if d == "plans" and f"設計書:{int(mm.group(1))}" not in dp_routes:
+                errs.append(f"{d}/{f.name}：ユーザーの回答があるが、決定台帳に「設計書:{int(mm.group(1))}」の行が無い（受けた決定の登録漏れ）")
+            if d == "reviews" and not any(f"{d}/{f.name}" in (r[2] + r[3]) for r in rows if len(r) > 3):
+                errs.append(f"{d}/{f.name}：ユーザーの回答があるが、決定台帳のどの行の出典・所在にも無い（受けた決定の登録漏れ）")
 # 相談の承認の漏れ：consultations の「状態: 承認」の C-番号は、台帳のどこかの行の出典に現れること
 cons = work / "bible/経緯/consultations.md"
 if cons.exists():
@@ -169,6 +218,11 @@ und = table_rows(led, "未決")
 for r in und:
     if len(r) < 4 or not r[3].strip():
         errs.append(f"{r[0]}：未決に「かかる話」の列が無い")
+    elif r[2].strip() and r[2].strip() != "（未定）":
+        for loc in re.split(r"[・、]", re.sub(r"（.*?）", "", r[2])):
+            lp = loc.strip("` ")
+            if lp and not resolve(lp):
+                errs.append(f"{r[0]}：未決の所在が実在するパスでない：{loc}")
 # 未決：かかる話のある未決は、その話の 06 の行に ID が載っていること
 und = table_rows(led, "未決")
 t06 = (work / "materials" / BY_EPISODE).read_text(encoding="utf-8") if (work / "materials" / BY_EPISODE).exists() else ""

@@ -63,3 +63,22 @@ def need_source(work, key):
     if not (Path(work) / f"source/ep{key}.md").exists():
         sys.exit(f"原文 source/ep{key}.md が無い。原文の無い話（挿入話など）の工程は未決（決定台帳 P-012）。"
                  "ユーザーの決定を登録するまで、この話の推敲に入らない")
+
+
+def fingerprint(work, n, key):
+    """注記つき原文の鮮度の指紋：機械の注記の材料（原文・語彙の登録簿の全ファイル・06 の当該話の行）から作る。
+    annotate.py が見出しに書き、pack.py が今の材料で作り直して比べる（登録簿・06・原文が変われば、注記は古い）"""
+    import hashlib
+    work = Path(work)
+    m = work / "materials"
+    files = [work / f"source/ep{key}.md", m / "04_秘匿.md"]
+    files += sorted((m / "語彙").glob("*")) + sorted((m / "03_世界").glob("*.md")) + sorted((m / "05_実体").rglob("*.md"))
+    h = hashlib.sha1()
+    for f in files:
+        if f.is_file():
+            h.update(str(f.relative_to(work)).encode() + b"\0" + f.read_bytes())
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from pack import ep_rows
+    t06 = (m / "06_話別補正.md").read_text(encoding="utf-8") if (m / "06_話別補正.md").exists() else ""
+    h.update("\n".join(ep_rows(t06, n)).encode())
+    return h.hexdigest()[:16]

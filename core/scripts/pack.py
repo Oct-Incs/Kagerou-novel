@@ -4,16 +4,24 @@
 使い方:
   python3 core/scripts/pack.py works/<slug> epNNN [--for plan|draft|review] [> 出力先]
 
-何を入れるかは推敲者が選ばない。次の規則で機械的に決まる（WORKFLOW §0 原則4。経路の正はこの規則）:
-  常に      : 正本の 05_実体/INDEX、01 根幹、02 作法（style・drama）、03 世界の全カード、04 秘匿
-              master-plan の当該話の行、台帳（ledger）の未回収の全行
-  自動で    : 注記つき原文（annotated/epNNN.md）・設計書（plans/epNNN.md）・（校閲では）推敲稿に出る
+何を入れるかは推敲者が選ばない。次の規則で機械的に決まる（WORKFLOW §0 原則4。経路の正はこの規則と下の定数）:
+  常に      : 00 決定台帳の「未決」、core/standards の全ファイル、正本の 05_実体/INDEX・05_実体/README、
+              01 根幹、02 作法（style・drama）、03 世界の全カード、04 秘匿、
+              master-plan §8 の当該話の行、台帳（ledger）の未回収の全行
+  話ごと    : 06 話別補正の、話の欄に当該話を含む行（「全話」の行を含む）
+              master-plan §4〜§6 の表で当該話を指す行
+              設計書 plans/epNNN.md の全文（§9 の承認済みの決定を含む。決定台帳の経路「設計書:N」）
+  自動で    : 注記つき原文（annotated/epNNN.md）・設計書・（校閲では）推敲稿に出る
               人物・物の名を拾い、その名を持つ 05_実体 のカードを全文で入れる
   呼称表    : 入れた人物カードの「呼び名」の表を一つにまとめる（表に無い呼び方は「登録なし」）
   前の話    : recap.md の直前2話の節、直前1話の推敲稿の結び（末尾40行）
   土台      : 注記つき原文（annotated/epNNN.md）。注記の無い原文 source/ は入れない
---for annotate は Step0 の独立の段（注記エージェント）専用：停止と routecheck の関門は残し、未登録と独立注記の関門だけ外す。
---for plan では設計書が未作成でもよい。
+  --for plan では master-plan の全体も入れる。設計書が未作成でもよい。
+関門      : 停止中（WORK.md の halted）・routecheck の不合格・Step0 の未了（注記つき原文が無い、
+              原文に今の登録簿で未登録の語がある、独立注記が未記入、独立注記に［未登録］がある）のときは出さない。
+--for annotate は Step0 の独立の段（注記エージェント）専用：独立注記の関門だけを外す
+              （停止・routecheck・注記つき原文の有無・未登録の関門は残る。未登録は Step0 の登録の段で 0 にしてから）。
+--audit は監査・検証のための読み出し（関門を警告に変える）。推敲の工程には使わない。
 """
 import argparse
 import re
@@ -104,6 +112,10 @@ def main():
         unreg_now = len(_R(work).check(src)[0]) if src else 0
         if unreg_now > 0:
             gate.append(f"原文に、今の登録簿で未登録の語が {unreg_now} 種ある（語彙審査を経て正本へ登録し、annotate.py をやり直す）")
+        from law import fingerprint
+        fp = re.search(r"照合の指紋：([0-9a-f]+)", annotated)
+        if not fp or fp.group(1) != fingerprint(work, n, _key):
+            gate.append("注記つき原文が古い（原文・語彙の登録簿・06 の当該話の行が、注記を作った後に変わった。annotate.py をやり直す。独立注記の節は残る。独立注記も今の正本で見直す）")
         ind = annotated[annotated.index("## 独立注記"):] if "## 独立注記" in annotated else ""
         if a.purpose != "annotate":
             if not ind or re.search(r"## 独立注記[^\n]*\n+\s*（未記入）", annotated):
@@ -152,8 +164,10 @@ def main():
     for c in worlds + things + people:
         t = read(m / c)
         out.append(f"<!-- materials/{c} -->\n" + t)
-        if c in people and len(t.splitlines()) > 80:
-            warns.append(f"カードが長い（目安80行）：{c}。経緯は bible/経緯/canon.md へ")
+        if c in people:
+            lim = 80 if re.search(rf"(?m)^\| {re.escape(Path(c).stem)} \| 主人公", read(m / "05_実体/INDEX.md")) else 40
+            if len(t.splitlines()) > lim:
+                warns.append(f"カードが長い（目安{lim}行。05_実体/README）：{c}。経緯は bible/経緯/canon.md へ")
 
     # 呼称表
     rows = ["# 呼称表（呼ばれる人物のカードの「呼び名」の表から生成。表に無い呼び方は登録なし＝使う前に登録）",
@@ -191,6 +205,8 @@ def main():
     last = read(work / f"drafts/ep{n-1:03d}.md").splitlines()
     if last:
         out.append(f"# 直前の話（ep{n-1:03d}）の推敲稿の結び\n" + "\n".join(last[-40:]))
+    if plan:
+        out.append(f"<!-- plans/{ep}.md（設計書の全文。§9 の承認済みの決定は決定台帳の経路「設計書:{n}」） -->\n" + plan)
     if annotated:
         out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + annotated)
 
