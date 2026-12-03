@@ -19,7 +19,7 @@
 物・語の時代考証、呼称、秘匿は lint.json では扱わない。--work を付けると、正本 materials/ の登録簿との
 照合（core/scripts/vocab.py：未登録・不可・秘匿の語は ERROR、条件つきの語は CHECK）を続けて行う。
 
-  --plan   設計書（plans/epNNN.md）に語彙の照合だけをかける。補正の記録の行の「→」の左（原文の言い方）は除き、右（正）は照合する
+  --plan   設計書（plans/epNNN.md）に語彙の照合だけをかける。§9（承認の記録）は照合しない。補正の記録の行の「→」の左（原文の引用）は除き、右（正）は照合する
 """
 import argparse
 import json
@@ -75,8 +75,21 @@ def main():
             sys.exit("--plan には --work が要る")
         import tempfile
         for f in a.files:
-            # 補正の記録の行は「→」の左（原文の言い方）だけを除き、右（正）は照合する
-            lines = [l.split("→", 1)[1] if "→" in l else l for l in Path(f).read_text(encoding="utf-8").splitlines()]
+            # §9（相談事項とユーザーの回答）は承認の記録（履歴）なので照合しない。語は後の決定と登録簿が優先し、
+            # pack.py がそう明記して渡す。§9 以外が推敲の指示で、ここは ERROR 0 でなければ pack が推敲に進ませない
+            src_t = Path(f).read_text(encoding="utf-8")
+            if "## 9." in src_t:
+                head9, rest9 = src_t.split("## 9.", 1)
+                after9 = re.split(r"(?m)^(?=## (?!9\.))", rest9, maxsplit=1)
+                src_t = head9 + (after9[1] if len(after9) > 1 else "")
+            # 補正の記録の行は「→」の左（原文の言い方）だけを除き、右（正）は照合する。
+            # ただし左が原文の引用（「…」で終わる・「原文」を含む）でない「→」（流れを表す矢印）は除かない
+            def _cut(l):
+                if "→" not in l:
+                    return l
+                left, right = l.split("→", 1)
+                return right if (left.rstrip().endswith(("」", "』")) or "原文" in left) else l.replace("→", " ")
+            lines = [_cut(l) for l in src_t.splitlines()]
             tmp = Path(tempfile.mkstemp(suffix=".md")[1]); tmp.write_text("\n".join(lines), encoding="utf-8")
             r = vocab_check(a.work, tmp, f)
             failed = failed or r

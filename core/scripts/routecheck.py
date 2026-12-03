@@ -174,34 +174,52 @@ for r in rows:
         continue
     n_items = len(set(re.findall(r"[①-⑳]", r[1])))
     n_ph = len([x for x in r[4].split("／") if x.strip()])
-    if n_items > n_ph and r[0] not in dp_text:
+    if n_items > n_ph and not re.search(rf"(?<![A-Z\-]){re.escape(r[0])}(?!\d)", dp_text):
         errs.append(f"{r[0]}：決定が{n_items}項目あるのに照合句が{n_ph}つ（項目ごとの照合句を置くか、設計書:N の行に ID を書く）")
     # 生年の決定は、照合句に年の数字を含むこと（中身を証明する句にする）
-    if re.search(r"生年は|[0-9]{4}）?\s*生|年（[0-9]{4}）生", r[1]) and not r[1].startswith("〔上書き"):
-        if not any(re.search(r"[0-9０-９]{4}|[一二三四五六七八九十]+年", x) for x in r[4].split("／")):
-            errs.append(f"{r[0]}：生年の決定だが、照合句に年の数字が無い（年の数字を含む句を置く）")
+    _era = r"(?:天文|永禄|弘治|享禄|大永|明応|永正|天正|元亀|文亀|天文)[一二三四五六七八九十]+年"
+    if re.search(r"生年は|[0-9]{4}）?\s*生|" + _era + r"(?:（[0-9]{4}）)?\s*生", r[1]) and not r[1].startswith("〔上書き"):
+        ys = set(re.findall(r"(?<![0-9])(1[45][0-9]{2})(?=）?\s*生)", r[1])) | set(re.findall(r"（(1[45][0-9]{2})）\s*生", r[1]))
+        es = set(re.findall(_era, r[1]))
+        ph = r[4]
+        if not (any(y in ph for y in ys) or any(e in ph for e in es)):
+            errs.append(f"{r[0]}：生年の決定だが、照合句に決定の年（{'・'.join(sorted(ys | es)) or '年の数字'}）が無い（その年を含む句を置く）")
 # 年齢・生年の決定の主語と所在のカードが同じ人物であること（短い早見の句が別人のカードに偶然一致して合格するのを防ぐ）
-_names = sorted([q.stem for q in (work / "materials/05_実体/人物").glob("*.md")], key=len, reverse=True)
+_alias = {q.stem: q.stem for q in (work / "materials/05_実体/人物").glob("*.md")}
+for _w, _srcs in reg.owners.items():
+    _ps = [s for s in _srcs if s.startswith("05_実体/人物/")]
+    if len(_w) >= 2 and len(_ps) == 1 and _w not in _alias:
+        _alias[_w] = Path(_ps[0]).stem
+_names = sorted(_alias, key=len, reverse=True)
 for r in rows:
     if len(r) < 6 or r[1].startswith("〔上書き"):
         continue
     d = re.sub(r"^(〔[^〕]*〕)+", "", r[1])
     d = re.sub(r"^C-\d+(?:-\d+)?：", "", d)
-    if not re.search(r"生|早見", d):
+    if not re.search(r"生年|早見|[0-9]{4}）?\s*生|年生", d):
         continue
-    subj = next((x for x in _names if d.startswith(x)), None)
+    subj = next((_alias[x] for x in _names if d.startswith(x)), None)
     if subj and r[3].startswith("materials/05_実体/人物/") and Path(r[3]).stem != subj:
         errs.append(f"{r[0]}：決定の主語は{subj}だが、所在は{Path(r[3]).stem}のカード（年齢の句が別人に一致していないか。本人のカードを所在にする）")
 # 設計書・監査記録で受けた決定（N-23）：「ユーザーの回答」を持つ文書は、設計書:N の行で登録されていること
 dp_routes = {r[5] for r in rows if len(r) > 5}
 for d in ("plans", "reviews"):
     for f in sorted((work / d).glob("ep*.md")):
-        if re.search(r"(?m)^#+\s*ユーザーの回答|\*\*ユーザーの回答", f.read_text(encoding="utf-8")):
+        # ユーザーの回答・指示を記録した見出し（「ユーザーの回答」「（日付 ユーザー指示）」「ユーザーの指示による修正」「受けた指示」「修正指示」）
+        if re.search(r"(?m)^#+[^\n]*(ユーザーの回答|ユーザー指示|ユーザーの指示|受けた指示|修正指示)|\*\*ユーザーの回答", f.read_text(encoding="utf-8")):
             mm = re.match(r"ep0*(\d+)", f.stem)
             if d == "plans" and f"設計書:{int(mm.group(1))}" not in dp_routes:
                 errs.append(f"{d}/{f.name}：ユーザーの回答があるが、決定台帳に「設計書:{int(mm.group(1))}」の行が無い（受けた決定の登録漏れ）")
-            if d == "reviews" and not any(f"{d}/{f.name}" in (r[2] + r[3]) for r in rows if len(r) > 3):
+            if d == "reviews" and not any(f"{d}/{f.name}" in (r[2] + r[3]) for r in rows if len(r) > 3):  # 出典の「（記録：reviews/epNNN.md）」
                 errs.append(f"{d}/{f.name}：ユーザーの回答があるが、決定台帳のどの行の出典・所在にも無い（受けた決定の登録漏れ）")
+# 設計書・監査記録の「受けた決定」の欄に書いた ID は、決定台帳の「決定」の表にあること
+_all_ids = {r[0] for r in rows}
+for d in ("plans", "reviews"):
+    for f in sorted((work / d).glob("ep*.md")):
+        for line in re.findall(r"受けた決定[^\n：]*：([^\n]*)", f.read_text(encoding="utf-8")):
+            for x in re.findall(r"\b((?:R|U|DD|DP|CS|CN|PL)-\d+)\b", line):
+                if x not in _all_ids:
+                    errs.append(f"{d}/{f.name}：「受けた決定」の {x} が決定台帳に無い")
 # 相談の承認の漏れ：consultations の「状態: 承認」の C-番号は、台帳のどこかの行の出典に現れること
 cons = work / "bible/経緯/consultations.md"
 if cons.exists():
@@ -250,6 +268,14 @@ _und_ids = {r[0] for r in und}
 for pid in set(re.findall(r"〔要決定 (P-\d+)〕", t06)) | set(re.findall(r"残りは (P-\d+)", t06)):
     if pid not in _und_ids:
         errs.append(f"06 の〔要決定 {pid}〕が、決定台帳の未決に無い（決まったなら 06 の行を決定の中身に直す）")
+# 06 の行が根拠に書く「決定台帳 XX-NNN」は、決定台帳に実在すること
+_led_ids = {r[0] for r in rows} | {r[0] for r in und}
+for line in t06.split("\n"):
+    if line.startswith("| "):
+        for x in re.findall(r"決定台帳\s*((?:[A-Z]+-\d+)(?:[・、]\s*[A-Z]+-\d+)*)", line):
+            for y in re.findall(r"[A-Z]+-\d+", x):
+                if y not in _led_ids:
+                    errs.append(f"06 の行が書く「決定台帳 {y}」が決定台帳に無い：{line[:50]}")
 # 06 の〔要決定〕のまま、決定台帳に決定がある K-番号（決まったのに未決の印が残っている）
 for line in t06.split("\n"):
     mk = re.search(r"canon (K-\d+[a-z]?) \|\s*$", line)

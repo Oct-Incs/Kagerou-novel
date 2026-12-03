@@ -93,6 +93,14 @@ def main():
     if dup:
         sys.exit("重複があるため書き出しを中止しました")
 
+    # 原文は不変（CLAUDE.md の禁止）。分割は作品の最初に一度だけ：source/ に話のファイルが一つでもあれば書かない
+    if any((work / "source").glob("ep*.md")):
+        sys.exit("source/ に原文がすでにある。原文は不変なので、分割をやり直さない（やり直しはユーザーの指示があるときだけ、別のフォルダへ）")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from law import halted
+    if (work / "WORK.md").exists() and halted(work) is not None and not re.search(
+            r"(?m)^-\s*phase0\s*:\s*true\b", (work / "WORK.md").read_text(encoding="utf-8")):
+        sys.exit("停止中（フェーズ0ではない）。split_log.py は動かさない")
     (work / "source").mkdir(parents=True, exist_ok=True)
     (work / "notes").mkdir(parents=True, exist_ok=True)
     index = ["# 原文インデックス", "", "| 話 | 題 | 原文字数 | ログのターン |", "|---|---|---|---|"]

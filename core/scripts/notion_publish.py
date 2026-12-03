@@ -8,7 +8,7 @@
 """
 import json, os, re, sys, urllib.request
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from law import stop_if_halted  # noqa: E402
+from law import stop_if_halted, parse_ep, review_gate  # noqa: E402
 
 DB = None   # 作品の WORK.md の「- notion_db: <database id>」から読む（汎用部に作品固有の値を置かない）
 def api(method, url, body=None):
@@ -20,6 +20,9 @@ def api(method, url, body=None):
 
 work, ep, num, title = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 stop_if_halted(work, "notion_publish.py（Notion への掲載）")
+_g = review_gate(work, parse_ep(ep)[2])
+if _g:
+    sys.exit(f"[掲載] 監査の記録が足りない：{_g}")
 _m = re.search(r"^- notion_db:\s*([0-9a-f-]{32,36})", open(f"{work}/WORK.md", encoding="utf-8").read(), flags=re.M)
 if not _m:
     sys.exit("WORK.md に「- notion_db: <database id>」が無い")

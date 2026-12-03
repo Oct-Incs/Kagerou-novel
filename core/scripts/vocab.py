@@ -227,6 +227,8 @@ def main():
         # 推敲の工程（Step0 の登録など）では、停止中は止まる
         _wk = (Path(a.work) / "WORK.md")
         _p0 = _wk.exists() and re.search(r"(?m)^-\s*phase0\s*:\s*true\b", _wk.read_text(encoding="utf-8"))
+        # フェーズ0は推敲稿が一つも無い間だけ（推敲を始めた作品で phase0 の一行を足しても通さない）
+        _p0 = _p0 and not any((Path(a.work) / "drafts").glob("ep*.md"))
         if not _p0:
             stop_if_halted(a.work, "vocab.py --merge（正本の登録簿への書き込み）")
         g = reg.m / "語彙/一般語.tsv"

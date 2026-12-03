@@ -3,7 +3,9 @@
 
 halted(work)：作品の WORK.md の `- halted:` の行を読む。**読めないときは止まっている扱い**（フェイルクローズ）。
   - `- halted: true  # 理由と解除の条件` … 停止中
-  - `- halted: false # 解除 <決定台帳のID>` … 稼働中。解除の ID は、決定台帳の「決定」の表の、「〔停止の解除〕」の印とユーザーの日付を持つ行に限る
+  - `- halted: false # 解除 <決定台帳のID>` … 稼働中。解除の ID は R-・U-・DD- の、決定台帳の「決定」の表の、「〔停止の解除〕」の印を持ち、
+    出典の欄に「ユーザー」と日付がある行に限る。**機械が確かめられるのは形だけ**で、その行がユーザーの明言の記録であることは
+    確かめられない。推敲者が自分で解除の行を書くことは R-004（命じられた作業だけ）・CLAUDE.md の停止の節で禁じる
   - halted の行が二つ以上あるときも止まっている扱い
 stop_if_halted(work, what, audit=False)：停止中なら終了コード1で止める。audit=True（監査・検証の読み出し）だけは通す。
 """
@@ -27,15 +29,16 @@ def halted(work):
     if val in ("true", "yes"):
         return rest.strip(" #") or "（理由なし）"
     if val in ("false", "no"):
-        r = re.search(r"解除\s*([A-Z]+-\d+)", rest)
+        r = re.search(r"解除\s*((?:R|U|DD)-\d+)\b", rest)
         if not r:
             return "halted: false に解除の決定 ID（「# 解除 U-123」の形）が無い（止まっている扱い）"
         led = Path(work) / "materials/00_決定台帳.md"
         lt = led.read_text(encoding="utf-8") if led.exists() else ""
         dec = lt[lt.index("## 決定"):lt.index("## 未決")] if "## 決定" in lt and "## 未決" in lt else ""
         row = next((l for l in dec.splitlines() if l.startswith(f"| {r.group(1)} |")), None)
-        if not row or "〔停止の解除〕" not in row or not re.search(r"20\d\d-\d\d-\d\d", row):
-            return (f"解除の決定 ID {r.group(1)} が、決定台帳の「決定」の表に「〔停止の解除〕」の印と日付つきで無い"
+        src = row.split(" | ")[2] if row and row.count(" | ") >= 3 else ""
+        if not row or "〔停止の解除〕" not in row or not re.search(r"20\d\d-\d\d-\d\d", src) or "ユーザー" not in src:
+            return (f"解除の決定 ID {r.group(1)} が、決定台帳の「決定」の表に「〔停止の解除〕」の印と、出典の欄の「ユーザー」と日付つきで無い"
                     "（ユーザーの明言を登録した行だけが停止を解く。止まっている扱い）")
         return None
     return f"halted の値が読めない：{val}（止まっている扱い）"
@@ -71,14 +74,40 @@ def fingerprint(work, n, key):
     import hashlib
     work = Path(work)
     m = work / "materials"
-    files = [work / f"source/ep{key}.md", m / "04_秘匿.md"]
-    files += sorted((m / "語彙").glob("*")) + sorted((m / "03_世界").glob("*.md")) + sorted((m / "05_実体").rglob("*.md"))
+    # 00 決定台帳を除く正本の全部（01 根幹・02 作法も独立注記の材料）と、照合の道具 vocab.py・annotate.py
+    files = [work / f"source/ep{key}.md"] + sorted(p for p in m.rglob("*") if p.name != "00_決定台帳.md")
+    files += [Path(__file__).resolve().parent / "vocab.py", Path(__file__).resolve().parent / "annotate.py"]
     h = hashlib.sha1()
     for f in files:
         if f.is_file():
-            h.update(str(f.relative_to(work)).encode() + b"\0" + f.read_bytes())
+            h.update(f.name.encode() + b"\0" + f.read_bytes())
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from pack import ep_rows
     t06 = (m / "06_話別補正.md").read_text(encoding="utf-8") if (m / "06_話別補正.md").exists() else ""
     h.update("\n".join(ep_rows(t06, n)).encode())
     return h.hexdigest()[:16]
+
+
+def review_gate(work, key):
+    """承認の後の工程（state.py --apply・notion_publish.py）に入る前の関門。監査の記録 reviews/epNNN.md が
+    result: pass で、「原文との対応」の表（原文の場面ごとの扱い）を持つこと（推敲が執筆になっていないことの記録）。"""
+    p = Path(work) / f"reviews/ep{key}.md"
+    if not p.exists():
+        return f"監査の記録 reviews/ep{key}.md が無い"
+    t = p.read_text(encoding="utf-8")
+    if not re.search(r"(?m)^result:\s*pass\b", t):
+        return f"reviews/ep{key}.md の result が pass でない"
+    if "原文との対応" not in t:
+        return f"reviews/ep{key}.md に「原文との対応」の節が無い（core/templates/review.md 1-3。推敲であって執筆でないことの記録）"
+    sec = t[t.index("原文との対応"):]
+    sec = re.split(r"(?m)^## ", sec)[0] if "\n## " in sec else sec
+    rows = [l for l in sec.splitlines() if l.startswith("|") and not l.startswith("|---") and "原文の場面" not in l]
+    if not rows:
+        return f"reviews/ep{key}.md の「原文との対応」の表が空"
+    for l in rows:
+        c = [x.strip() for x in l.strip("|").split("|")]
+        if len(c) < 4 or c[2] not in ("残した", "直した", "削った", "加筆した"):
+            return f"reviews/ep{key}.md の「原文との対応」の行の扱いが読めない：{l[:60]}"
+        if c[2] in ("削った", "加筆した") and not c[3]:
+            return f"reviews/ep{key}.md の「原文との対応」で、{c[2]}の根拠が空：{l[:60]}"
+    return None

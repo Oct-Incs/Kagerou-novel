@@ -115,6 +115,7 @@ WORK.md の `review_mode` が `plan` のときは、相談事項がなくても�
 1. `python3 core/scripts/lint.py works/<slug>/drafts/epNNN.md --work works/<slug>`（文体の機械チェック＋語彙の照合）。未登録の語は語彙審査を経て登録するか、推敲稿を正本の語に直す。ERROR が 0 になるまで完了にしない
 2. **独立校閲**：別のエージェントに `core/agents/校閲.md` を渡し、推敲稿・設計書・`pack.py --for review` の出力（注記つき原文を含む）・照合結果だけで検証させる（推敲者の説明は渡さない）。出力を review に貼り、指摘ごとに直し方を一行足す
 3. `core/templates/review.md` のチェックリストを、推敲稿を引用して埋める
+   - **1-3「原文との対応」は必須**：注記つき原文の場面を一つ残らず並べ、推敲稿での扱い（残した／直した／削った／加筆した）と根拠を書く。推敲が執筆になっていないことの記録で、これが無い・空のときは `state.py --apply` と `notion_publish.py` が止まる（`core/scripts/law.py` の review_gate）。残存率の目安の数字は未決 P-013
 4. 不合格の項目は推敲稿を直し、1からやり直す（承認前の推敲稿は、この工程の中で直してよい）
 
 #### Step5 正本・台帳の更新

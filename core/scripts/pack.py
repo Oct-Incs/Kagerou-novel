@@ -21,7 +21,8 @@
               原文に今の登録簿で未登録の語がある、独立注記が未記入、独立注記に［未登録］がある）のときは出さない。
 --for annotate は Step0 の独立の段（注記エージェント）専用：独立注記の関門だけを外す
               （停止・routecheck・注記つき原文の有無・未登録の関門は残る。未登録は Step0 の登録の段で 0 にしてから）。
---audit は監査・検証のための読み出し（関門を警告に変える）。推敲の工程には使わない。
+--audit は停止中の監査・検証のための読み出し（関門を警告に変える）。稼働中は使えない。推敲の工程には使わない
+              （停止中の推敲稿・設計書の変更は pre-commit フックがコミットさせない）。
 """
 import argparse
 import re
@@ -85,8 +86,11 @@ def main():
     a = ap.parse_args()
     work = Path(a.work)
     m = work / "materials"
-    from law import stop_if_halted
+    from law import stop_if_halted, halted
     stop_if_halted(work, "pack.py（読み込みパック）", audit=a.audit)
+    if a.audit and halted(work) is None:
+        # --audit は停止中の監査・検証の読み出しだけ。稼働中に Step0 の関門を飛ばす道にしない
+        sys.exit("[pack] --audit は停止中の監査にだけ使う。稼働中は関門（Step0）を通してから読み込む")
     # 推敲の法：決定台帳の経路検査に落ちている間は、どの工程にも進ませない（WORKFLOW §0 原則1）
     import subprocess
     rc = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "routecheck.py"), str(work)],
@@ -130,6 +134,15 @@ def main():
         warns.append(msg)
     if a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
+    if a.purpose in ("draft", "review") and plan:
+        # 設計書の推敲の指示（§9 の承認の記録を除く）に、登録簿で不可・未登録の語が残っていれば推敲に進ませない
+        lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), "--plan", "--work", str(work),
+                             str(work / f"plans/{ep}.md")], capture_output=True, text=True)
+        if lr.returncode != 0:
+            msg = "[pack] 設計書に lint --plan の ERROR がある（古い語・不可の語を、設計書の段で直してから）：\n" + lr.stdout[-1500:]
+            if not a.audit:
+                sys.exit(msg)
+            warns.append(msg)
     scan = annotated + "\n" + plan
     if a.purpose == "review":
         # 校閲は推敲稿に出るものすべてを照らす。推敲稿に出た人物・物のカードを漏らさない
@@ -199,14 +212,26 @@ def main():
 
     recap = read(work / "bible/recap.md")
     secs = re.split(r"(?m)^(?=## 第)", recap)
-    prev = [s for s in secs if re.match(rf"## 第({n-1}|{n-2})話", s)]
+    # 話の並び（枝番を含む）：原文と推敲稿のファイルから作る。ep018 → ep018b → ep019 の順
+    def _k(s):
+        mm = re.fullmatch(r"ep0*(\d+)([a-z]?)", s)
+        return (int(mm.group(1)), mm.group(2)) if mm else None
+    order = sorted({_k(q.stem) for d in ("source", "drafts") for q in (work / d).glob("ep*.md") if _k(q.stem)} | {(n, _suf)})
+    pos = order.index((n, _suf))
+    before = order[max(0, pos - 2):pos]
+    labels = [f"{x}{s}" for x, s in before]
+    prev = [s for s in secs if any(re.match(rf"## 第{re.escape(lb)}話", s) for lb in labels)]
     if prev:
         out.append("# 直前2話のダイジェスト（bible/recap.md）\n" + "".join(prev))
-    last = read(work / f"drafts/ep{n-1:03d}.md").splitlines()
+    pk = f"{before[-1][0]:03d}{before[-1][1]}" if before else ""
+    last = read(work / f"drafts/ep{pk}.md").splitlines() if pk else []
     if last:
-        out.append(f"# 直前の話（ep{n-1:03d}）の推敲稿の結び\n" + "\n".join(last[-40:]))
+        out.append(f"# 直前の話（ep{pk}）の推敲稿の結び\n" + "\n".join(last[-40:]))
     if plan:
-        out.append(f"<!-- plans/{ep}.md（設計書の全文。§9 の承認済みの決定は決定台帳の経路「設計書:{n}」） -->\n" + plan)
+        out.append(f"<!-- plans/{ep}.md（設計書の全文。§9 の承認済みの決定は決定台帳の経路「設計書:{n}」） -->\n"
+                   "> **§9 は承認の記録（履歴）**。中身は承認されたとおり守るが、**語は後の決定と正本の登録簿が優先**する"
+                   "（例：DD-003 の羽織→胴服・網元→浦の長）。後の回答で撤回・変更された項目は、後の回答に従う。"
+                   "§9 以外（§1〜§8・§10）が推敲の指示で、lint --plan の ERROR 0 を通っている\n\n" + plan)
     if annotated:
         out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + annotated)
 
