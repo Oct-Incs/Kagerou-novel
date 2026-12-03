@@ -88,6 +88,9 @@ for r in rows:
     if loc.strip("` ").endswith("00_決定台帳.md"):
         errs.append(f"{i}：所在が決定台帳そのもの（自己参照）。決定の中身を書いた正本のファイルを所在にする")
         continue
+    if loc.strip("` ").startswith("core/standards/"):
+        errs.append(f"{i}：所在が汎用部 core/standards（別の作品と共有する）。作品の決定は作品の正本 materials/ に書く")
+        continue
     p = resolve(loc)
     if not p:
         errs.append(f"{i}：所在が無い：{loc}")
@@ -242,6 +245,11 @@ for r in und:
         for k in [int(x) for x in re.findall(r"\d+", r[3])]:
             if r[0] not in "".join(ep_rows(t06, k)):
                 errs.append(f"{r[0]}：未決のかかる話 第{k}話の 06 の行に「{r[0]}」が無い（その話の推敲で目に入らない）")
+# 06 の〔要決定 P-xxx〕は、決定台帳の未決にある ID を指すこと（決まった未決の印が 06 に残らない）
+_und_ids = {r[0] for r in und}
+for pid in set(re.findall(r"〔要決定 (P-\d+)〕", t06)) | set(re.findall(r"残りは (P-\d+)", t06)):
+    if pid not in _und_ids:
+        errs.append(f"06 の〔要決定 {pid}〕が、決定台帳の未決に無い（決まったなら 06 の行を決定の中身に直す）")
 # 06 の〔要決定〕のまま、決定台帳に決定がある K-番号（決まったのに未決の印が残っている）
 for line in t06.split("\n"):
     mk = re.search(r"canon (K-\d+[a-z]?) \|\s*$", line)

@@ -128,9 +128,15 @@ class Registry:
                                     if src not in self.owners[item]:
                                         self.owners[item].append(src)
                                 continue                       # 人物の一字の呼び名（殿・若）は引き当てにも語にも使わない
-                            for r in runs:                      # 仮名まじりの呼び名（堂前屋の旦那、中村の御所）は漢字の連なりを取る
-                                if len(r) >= 2:
+                            for r in runs:                      # 仮名まじりの呼び名（堂前屋の旦那、中村の御所）の漢字の連なりは
+                                if len(r) < 2:                  # カードの引き当てにだけ使い、語としては登録しない
+                                    continue                    # （語の判定は 03_世界/称号と呼称 で行う。N-30）
+                                if r == item:
                                     names.add(r)
+                                else:
+                                    self.owners.setdefault(r, [])
+                                    if src not in self.owners[r]:
+                                        self.owners[r].append(src)
                 for n in names:
                     if n in self.terms and not self.terms[n][3].startswith("05_実体"):
                         # 語彙の判定（03_世界・一般語）を実体の名で上書きしない。地名・一般語はカードの引き当てにも使わない
@@ -217,7 +223,12 @@ def main():
 
     if a.merge:
         from law import stop_if_halted
-        stop_if_halted(a.work, "vocab.py --merge（正本の登録簿への書き込み）")
+        # フェーズ0（正本の構築）の間だけは、停止中でも登録簿への書き込みを通す（WORK.md の「- phase0: true」）。
+        # 推敲の工程（Step0 の登録など）では、停止中は止まる
+        _wk = (Path(a.work) / "WORK.md")
+        _p0 = _wk.exists() and re.search(r"(?m)^-\s*phase0\s*:\s*true\b", _wk.read_text(encoding="utf-8"))
+        if not _p0:
+            stop_if_halted(a.work, "vocab.py --merge（正本の登録簿への書き込み）")
         g = reg.m / "語彙/一般語.tsv"
         g.parent.mkdir(parents=True, exist_ok=True)
         have = set(reg.terms)

@@ -22,7 +22,7 @@
 
 ## 推敲の法（core/WORKFLOW.md §0）
 1. **決定は決定台帳に登録し、正本と経路に載せる**（`materials/00_決定台帳.md`、`core/scripts/routecheck.py`）
-2. **正本は一つ**：作品の事実と判断基準は `works/<slug>/materials/` だけ（00 決定台帳／01 根幹／02 作法／03 世界／04 秘匿／05 実体／06 話別補正）
+2. **正本は一つ**：作品の事実と判断基準は `works/<slug>/materials/`（00 決定台帳／01 根幹／02 作法／03 世界／04 秘匿／05 実体／06 話別補正）だけ。例外は master-plan の計画の表・ledger の未回収・設計書 §9 の承認済みの決定で、pack.py が経路に入れる（WORKFLOW §0 原則2）。汎用部 `core/` に作品の決定を書かない
 3. **原文は注記つき原文にして推敲する**：`core/scripts/annotate.py`（機械）と `core/agents/注記.md`（独立）で、正本との食い違いに注記を付けた `annotated/epNNN.md` を土台にする
 4. **読み込みはコードが決める**：`python3 core/scripts/pack.py works/<slug> epNNN`
 5. **登録された語だけを通す**（`core/scripts/vocab.py`）

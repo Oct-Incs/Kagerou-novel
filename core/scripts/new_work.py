@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """新しい作品フォルダを作る。  python3 core/scripts/new_work.py <slug>
 
-正本（materials/）を5カプセルで作る（2026-12-02 再設計。docs/2026-12-02_根本原因と再設計.md）。
+正本（materials/）を 00〜06 のカプセルで作る（2026-12-02 再設計。docs/2026-12-02_根本原因と再設計.md）。
 """
 import shutil
 import sys
@@ -28,7 +28,7 @@ shutil.copy(t / "materials/00_決定台帳.md", w / "materials/00_決定台帳.m
 shutil.copy(t / "materials/06_話別補正.md", w / "materials/06_話別補正.md")
 shutil.copy(t / "materials/world_card.md", w / "materials/03_世界/_雛形.md")
 shutil.copy(t / "materials/entity_card.md", w / "materials/05_実体/_雛形.md")
-(w / "materials/05_実体/INDEX.md").write_text("# 実体索引（毎回読む。一つ一行）\n\n| 名前 | 一行 | 初出 | 状態 | カード |\n|---|---|---|---|---|\n", encoding="utf-8")
+(w / "materials/05_実体/INDEX.md").write_text("# 実体索引（毎回読む。一つ一行）\n\n状態（生死・所在）はカードの「現在」が正（この索引には書かない）。\n\n| 名前 | 一行 | 初出 | カード |\n|---|---|---|---|\n", encoding="utf-8")
 (w / "materials/02_作法/style.md").write_text("# 文体（作品固有）\n\n## 口調の定義\n", encoding="utf-8")
 (w / "materials/02_作法/drama.md").write_text("# 劇作（作品固有）\n", encoding="utf-8")
 (w / "materials/語彙/一般語.tsv").write_text("# 語\t判定\t用法・代替\t確度\t登録\n", encoding="utf-8")

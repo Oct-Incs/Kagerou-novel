@@ -19,7 +19,7 @@
 物・語の時代考証、呼称、秘匿は lint.json では扱わない。--work を付けると、正本 materials/ の登録簿との
 照合（core/scripts/vocab.py：未登録・不可・秘匿の語は ERROR、条件つきの語は CHECK）を続けて行う。
 
-  --plan   設計書（plans/epNNN.md）に語彙の照合だけをかける。補正の記録の行（「→」を含む行）と「原文の言い方」の列は除く
+  --plan   設計書（plans/epNNN.md）に語彙の照合だけをかける。補正の記録の行の「→」の左（原文の言い方）は除き、右（正）は照合する
 """
 import argparse
 import json
@@ -75,7 +75,8 @@ def main():
             sys.exit("--plan には --work が要る")
         import tempfile
         for f in a.files:
-            lines = [l for l in Path(f).read_text(encoding="utf-8").splitlines() if "→" not in l]
+            # 補正の記録の行は「→」の左（原文の言い方）だけを除き、右（正）は照合する
+            lines = [l.split("→", 1)[1] if "→" in l else l for l in Path(f).read_text(encoding="utf-8").splitlines()]
             tmp = Path(tempfile.mkstemp(suffix=".md")[1]); tmp.write_text("\n".join(lines), encoding="utf-8")
             r = vocab_check(a.work, tmp, f)
             failed = failed or r
