@@ -201,6 +201,11 @@ lids = set(re.findall(r"^\| ([A-Z]+-\d+) \|", lg, flags=re.M))
 for r in rows + und:
     if r and r[0] in lids:
         errs.append(f"{r[0]}：決定台帳の ID が伏線・負債台帳（bible/ledger.md）の ID と重なる")
+# 機械の守り：pre-commit フックが有効か（git config core.hooksPath = .githooks）
+import subprocess as _sp
+_hp = _sp.run(["git", "-C", str(ROOT), "config", "core.hooksPath"], capture_output=True, text=True).stdout.strip()
+if _hp != ".githooks":
+    errs.append("git の pre-commit フックが有効でない：`git config core.hooksPath .githooks` を実行する（CLAUDE.md の禁止）")
 # 語彙の正本の食い違い
 if reg.conflicts:
     for c in reg.conflicts:

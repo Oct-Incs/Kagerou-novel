@@ -1,20 +1,42 @@
 #!/bin/sh
 # 推敲の法（core/WORKFLOW.md §0）：停止中の作品の推敲稿・設計書の変更と、原文（source/）の変更をコミットさせない。
-# 有効にする：git config core.hooksPath .githooks（クローンのたびに一度）
+# 有効にする：git config core.hooksPath .githooks（クローンのたびに一度。routecheck が設定を確かめる）。--no-verify は使わない（CLAUDE.md の禁止）
 python3 - <<'PY'
 import re, subprocess, sys
 sys.path.insert(0, "core/scripts")
 from law import halted
-files = subprocess.run(["git", "diff", "--cached", "--name-only"], capture_output=True, text=True).stdout.split()
+# -z で引用を避け、-M で改名の旧パス・新パスの両方を見る。追加・削除・改名・変更のすべてを対象にする
+raw = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--cached", "--name-status", "-M", "-z"],
+                     capture_output=True, text=True).stdout.split("\0")
+paths, i = [], 0
+while i < len(raw) and raw[i]:
+    st = raw[i]
+    if st.startswith(("R", "C")):
+        paths += [raw[i + 1], raw[i + 2]]; i += 3
+    else:
+        paths.append(raw[i + 1]); i += 2
+# 作業ツリーの WORK.md と、index に入る WORK.md の両方を見て、どちらかが停止なら停止とする
+def halted_any(slug):
+    h = halted(f"works/{slug}")
+    idx = subprocess.run(["git", "show", f":works/{slug}/WORK.md"], capture_output=True, text=True)
+    if idx.returncode == 0:
+        import tempfile, os
+        d = tempfile.mkdtemp(); os.makedirs(f"{d}/materials", exist_ok=True)
+        open(f"{d}/WORK.md", "w", encoding="utf-8").write(idx.stdout)
+        led = f"works/{slug}/materials/00_決定台帳.md"
+        if os.path.exists(led):
+            open(f"{d}/materials/00_決定台帳.md", "w", encoding="utf-8").write(open(led, encoding="utf-8").read())
+        h = h or halted(d)
+    return h
 bad = []
-for f in files:
+for f in sorted(set(paths)):
     m = re.match(r"works/([^/]+)/(drafts|plans|source)/", f)
     if not m:
         continue
     if m.group(2) == "source":
-        bad.append(f"{f}：原文（source/）は不変（CLAUDE.md の禁止）")
+        bad.append(f"{f}：原文（source/）は追加・削除・改名・変更のすべてを禁じる（CLAUDE.md の禁止）")
         continue
-    h = halted(f"works/{m.group(1)}")
+    h = halted_any(m.group(1))
     if h is not None:
         bad.append(f"{f}：作品 {m.group(1)} は停止中（{h[:60]}）")
 if bad:

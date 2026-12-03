@@ -3,7 +3,8 @@
 
 halted(work)：作品の WORK.md の `- halted:` の行を読む。**読めないときは止まっている扱い**（フェイルクローズ）。
   - `- halted: true  # 理由と解除の条件` … 停止中
-  - `- halted: false # 解除 <決定台帳のID>` … 稼働中。解除の ID が決定台帳に無ければ止まっている扱い
+  - `- halted: false # 解除 <決定台帳のID>` … 稼働中。解除の ID は、決定台帳の「決定」の表の、「〔停止の解除〕」の印とユーザーの日付を持つ行に限る
+  - halted の行が二つ以上あるときも止まっている扱い
 stop_if_halted(work, what, audit=False)：停止中なら終了コード1で止める。audit=True（監査・検証の読み出し）だけは通す。
 """
 import re
@@ -16,9 +17,12 @@ def halted(work):
     if not w.exists():
         return "WORK.md が無い"
     t = w.read_text(encoding="utf-8")
-    m = re.search(r"^-\s*halted\s*:\s*(\S+)(.*)$", t, flags=re.M | re.I)
-    if not m:
+    ms = list(re.finditer(r"^-\s*halted\s*:\s*(\S+)(.*)$", t, flags=re.M | re.I))
+    if not ms:
         return "WORK.md に halted の行が無い（止まっている扱い）"
+    if len(ms) > 1:
+        return "WORK.md に halted の行が二つ以上ある（止まっている扱い）"
+    m = ms[0]
     val, rest = m.group(1).lower(), m.group(2)
     if val in ("true", "yes"):
         return rest.strip(" #") or "（理由なし）"
@@ -27,8 +31,12 @@ def halted(work):
         if not r:
             return "halted: false に解除の決定 ID（「# 解除 U-123」の形）が無い（止まっている扱い）"
         led = Path(work) / "materials/00_決定台帳.md"
-        if not led.exists() or f"| {r.group(1)} |" not in led.read_text(encoding="utf-8"):
-            return f"解除の決定 ID {r.group(1)} が決定台帳に無い（止まっている扱い）"
+        lt = led.read_text(encoding="utf-8") if led.exists() else ""
+        dec = lt[lt.index("## 決定"):lt.index("## 未決")] if "## 決定" in lt and "## 未決" in lt else ""
+        row = next((l for l in dec.splitlines() if l.startswith(f"| {r.group(1)} |")), None)
+        if not row or "〔停止の解除〕" not in row or not re.search(r"20\d\d-\d\d-\d\d", row):
+            return (f"解除の決定 ID {r.group(1)} が、決定台帳の「決定」の表に「〔停止の解除〕」の印と日付つきで無い"
+                    "（ユーザーの明言を登録した行だけが停止を解く。止まっている扱い）")
         return None
     return f"halted の値が読めない：{val}（止まっている扱い）"
 
