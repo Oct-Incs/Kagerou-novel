@@ -46,3 +46,20 @@ def stop_if_halted(work, what, audit=False):
     if h is not None and not audit:
         sys.exit(f"[停止中] {what} は動かさない。理由：{h}\n"
                  f"解除は、ユーザーの明言を決定台帳に登録し、WORK.md を「- halted: false  # 解除 <ID>」にする（WORKFLOW §0）")
+
+
+def parse_ep(s):
+    """話の ID を読む：「ep018b」「018b」「18b」「ep010」→ (番号, 枝, ファイル名の鍵 "018b")。
+    枝番（十八話の重複本 ep018b、挿入話 ep071a など）を整数に丸めて別の話に化けさせない"""
+    m = re.fullmatch(r"(?:ep)?0*(\d+)([a-z]?)", str(s).strip())
+    if not m:
+        sys.exit(f"話の ID が読めない：{s}（例：ep010、ep018b、ep071a）")
+    n, suf = int(m.group(1)), m.group(2)
+    return n, suf, f"{n:03d}{suf}"
+
+
+def need_source(work, key):
+    """原文が無い話（挿入話など）は、加筆を伴う推敲の工程に乗らない（決定台帳 P-012 が決まるまで）"""
+    if not (Path(work) / f"source/ep{key}.md").exists():
+        sys.exit(f"原文 source/ep{key}.md が無い。原文の無い話（挿入話など）の工程は未決（決定台帳 P-012）。"
+                 "ユーザーの決定を登録するまで、この話の推敲に入らない")

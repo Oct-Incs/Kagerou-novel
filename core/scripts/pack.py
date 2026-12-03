@@ -85,8 +85,11 @@ def main():
                         capture_output=True, text=True)
     if rc.returncode != 0:
         sys.exit("[pack] 決定台帳の経路検査（routecheck.py）に落ちている。直してから読み込む：\n" + rc.stdout)
-    n = int(re.sub(r"\D", "", a.ep))
-    ep = f"ep{n:03d}"
+    from law import parse_ep, need_source
+    n, _suf, _key = parse_ep(a.ep)
+    ep = f"ep{_key}"
+    if not a.audit:
+        need_source(work, _key)
 
     annotated = read(work / f"annotated/{ep}.md")
     plan = read(work / f"plans/{ep}.md")

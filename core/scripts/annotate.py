@@ -16,12 +16,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vocab import RUN, Registry, strip_ruby  # noqa: E402
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from law import stop_if_halted  # noqa: E402
+from law import stop_if_halted, parse_ep, need_source  # noqa: E402
 
 work = Path(sys.argv[1])
 stop_if_halted(work, "annotate.py（注記つき原文）")
-n = int(re.sub(r"\D", "", sys.argv[2]))
-ep = f"ep{n:03d}"
+n, _suf, _key = parse_ep(sys.argv[2])
+ep = f"ep{_key}"
+need_source(work, _key)
 src = (work / f"source/{ep}.md").read_text(encoding="utf-8")
 reg = Registry(work)
 out_path = work / f"annotated/{ep}.md"
@@ -83,7 +84,7 @@ def annotate(line):
 
 body = "\n".join(annotate(l) for l in text.splitlines())
 head = f"""---
-id: "{n:03d}"
+id: "{_key}"
 source: source/{ep}.md
 ---
 # 注記つき原文 第{n}話

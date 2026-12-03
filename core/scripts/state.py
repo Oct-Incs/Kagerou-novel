@@ -21,14 +21,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vocab import table_rows  # noqa: E402
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from law import stop_if_halted  # noqa: E402
+from law import stop_if_halted, parse_ep  # noqa: E402
 
 work, ep = Path(sys.argv[1]), sys.argv[2]
 apply = "--apply" in sys.argv
 if apply:
     stop_if_halted(work, "state.py --apply（実体カードへの反映）")
-n = int(re.sub(r"\D", "", ep))
-plan = (work / f"plans/ep{n:03d}.md").read_text(encoding="utf-8")
+n, _suf, _key = parse_ep(ep)
+plan = (work / f"plans/ep{_key}.md").read_text(encoding="utf-8")
 rows = table_rows(plan, "状態の変化")
 if not rows:
     sys.exit("設計書に「## 状態の変化」の表が無い")

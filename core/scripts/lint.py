@@ -131,6 +131,17 @@ def main():
         if rep:
             warns.append("反復フレーズ: " + "、".join(f"「{g}」×{c}" for g, c in rep[:10]))
 
+        # 原文の言葉の残存率（推敲であって執筆でないことを見る手がかり。判定はしない。校閲が場面ごとに見る）
+        if a.work and not a.source:
+            mm = re.search(r"ep(\d{3}[a-z]?)", Path(f).stem)
+            sp = Path(a.work) / f"source/ep{mm.group(1)}.md" if mm else None
+            if sp and sp.exists():
+                st = re.sub(r"\s", "", body_of(sp.read_text(encoding="utf-8"), True))
+                grams = {st[i:i + 8] for i in range(len(st) - 8)}
+                tot = max(1, len(flat) - 8)
+                kept = sum(1 for i in range(tot) if flat[i:i + 8] in grams)
+                infos.append(f"原文の言葉の残存率 {kept / tot:.0%}（推敲稿の8字の連なりのうち原文にあるもの。目安は未決 P-013）")
+
         dialogue = re.findall(r"「[^」]*」", body)
         ratio = sum(len(d) for d in dialogue) / max(1, len(flat))
         infos.append(f"台詞比率 {ratio:.0%}")
