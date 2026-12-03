@@ -141,9 +141,10 @@ for r in rows:
                     if re.sub(r"\s", "", ph) not in re.sub(r"\s", "", rows_k):
                         errs.append(f"{i}：master-plan §4〜§6 の第{k}話の行に照合句が無い：「{ph}」")
     elif route.startswith("設計書:"):
-        ks = [int(x) for x in re.findall(r"\d+", route)]
-        if len(ks) != 1 or rel != f"plans/ep{ks[0]:03d}.md":
-            errs.append(f"{i}：経路 {route} だが、所在が plans/ep{(ks or [0])[0]:03d}.md でない")
+        mk = re.fullmatch(r"設計書:(\d+)([a-z]?)", route)
+        want = f"plans/ep{int(mk.group(1)):03d}{mk.group(2)}.md" if mk else "?"
+        if not mk or rel != want:
+            errs.append(f"{i}：経路 {route} だが、所在が {want} でない（枝番の話は「設計書:18b」）")
         else:
             s9 = text[text.index("## 9."):] if "## 9." in text else ""
             s9 = re.sub(r"\s", "", re.split(r"(?m)^## (?!9\.)", s9)[0]).replace("|", "｜")
@@ -178,8 +179,8 @@ for r in rows:
         errs.append(f"{r[0]}：決定が{n_items}項目あるのに照合句が{n_ph}つ（項目ごとの照合句を置くか、設計書:N の行に ID を書く）")
     # 生年の決定は、照合句に年の数字を含むこと（中身を証明する句にする）
     _era = r"(?:天文|永禄|弘治|享禄|大永|明応|永正|天正|元亀|文亀|天文)[一二三四五六七八九十]+年"
-    if re.search(r"生年は|[0-9]{4}）?\s*生|" + _era + r"(?:（[0-9]{4}）)?\s*生", r[1]) and not r[1].startswith("〔上書き"):
-        ys = set(re.findall(r"(?<![0-9])(1[45][0-9]{2})(?=）?\s*生)", r[1])) | set(re.findall(r"（(1[45][0-9]{2})）\s*生", r[1]))
+    if re.search(r"生年は|[0-9]{4}年?[）〉]?\s*生|" + _era + r"[^。、]{0,8}生", r[1]) and not r[1].startswith("〔上書き"):
+        ys = set(re.findall(r"(?<![0-9])(1[45][0-9]{2})(?=年?[）〉]?\s*生)", r[1])) | set(re.findall(r"[（〈＝](1[45][0-9]{2})年?[）〉]?\s*生", r[1]))
         es = set(re.findall(_era, r[1]))
         ph = r[4]
         if not (any(y in ph for y in ys) or any(e in ph for e in es)):
@@ -201,22 +202,32 @@ for r in rows:
     subj = next((_alias[x] for x in _names if d.startswith(x)), None)
     if subj and r[3].startswith("materials/05_実体/人物/") and Path(r[3]).stem != subj:
         errs.append(f"{r[0]}：決定の主語は{subj}だが、所在は{Path(r[3]).stem}のカード（年齢の句が別人に一致していないか。本人のカードを所在にする）")
-# 設計書・監査記録で受けた決定（N-23）：「ユーザーの回答」を持つ文書は、設計書:N の行で登録されていること
+# 設計書・監査記録で受けた決定（N-23）：ユーザーの回答・指示を記録した見出しは、一つずつ決定台帳に結びつくこと
+#   設計書：「設計書:N」の行があること（§9 の項目ごとの照合句は、その行の検査が見る）
+#   監査記録：見出しの日付と、そのファイル名を出典に持つ行があること（出典に「（記録：reviews/epNNN.md）」と日付）
+_UH = r"(ユーザーの(?:回答|指示|判断|承認)|ユーザー(?:指示|判断|承認)|受けた指示|修正指示)"
 dp_routes = {r[5] for r in rows if len(r) > 5}
 for d in ("plans", "reviews"):
     for f in sorted((work / d).glob("ep*.md")):
-        # ユーザーの回答・指示を記録した見出し（「ユーザーの回答」「（日付 ユーザー指示）」「ユーザーの指示による修正」「受けた指示」「修正指示」）
-        if re.search(r"(?m)^#+[^\n]*(ユーザーの回答|ユーザー指示|ユーザーの指示|受けた指示|修正指示)|\*\*ユーザーの回答", f.read_text(encoding="utf-8")):
-            mm = re.match(r"ep0*(\d+)", f.stem)
-            if d == "plans" and f"設計書:{int(mm.group(1))}" not in dp_routes:
-                errs.append(f"{d}/{f.name}：ユーザーの回答があるが、決定台帳に「設計書:{int(mm.group(1))}」の行が無い（受けた決定の登録漏れ）")
-            if d == "reviews" and not any(f"{d}/{f.name}" in (r[2] + r[3]) for r in rows if len(r) > 3):  # 出典の「（記録：reviews/epNNN.md）」
-                errs.append(f"{d}/{f.name}：ユーザーの回答があるが、決定台帳のどの行の出典・所在にも無い（受けた決定の登録漏れ）")
+        ft = f.read_text(encoding="utf-8")
+        heads = [x.group(0) for x in re.finditer(r"(?m)^#+[^\n]*" + _UH + r"[^\n]*$", ft)] + re.findall(r"\*\*ユーザーの回答[^\n]*", ft)
+        if not heads:
+            continue
+        if d == "plans":
+            _lab = re.sub(r"^ep0*", "", f.stem)
+            if f"設計書:{_lab}" not in dp_routes:
+                errs.append(f"{d}/{f.name}：ユーザーの回答があるが、決定台帳に「設計書:{_lab}」の行が無い（受けた決定の登録漏れ）")
+            continue
+        for h in heads:
+            dt = re.search(r"20\d\d-\d\d-\d\d", h)
+            ok_h = any(f"{d}/{f.name}" in r[2] and (not dt or dt.group(0) in r[2]) for r in rows if len(r) > 3)
+            if not ok_h:
+                errs.append(f"{d}/{f.name}：見出し「{h.strip('# ')[:40]}」のユーザーの指示が、決定台帳のどの行の出典（記録：{d}/{f.name} と日付）にも無い（受けた決定の登録漏れ）")
 # 設計書・監査記録の「受けた決定」の欄に書いた ID は、決定台帳の「決定」の表にあること
 _all_ids = {r[0] for r in rows}
 for d in ("plans", "reviews"):
     for f in sorted((work / d).glob("ep*.md")):
-        for line in re.findall(r"受けた決定[^\n：]*：([^\n]*)", f.read_text(encoding="utf-8")):
+        for line in re.findall(r"受けた決定[^\n：]*：((?:[^\n]*\n?)(?:[ \t]*[-・*][^\n]*\n?)*)", f.read_text(encoding="utf-8")):
             for x in re.findall(r"\b((?:R|U|DD|DP|CS|CN|PL)-\d+)\b", line):
                 if x not in _all_ids:
                     errs.append(f"{d}/{f.name}：「受けた決定」の {x} が決定台帳に無い")

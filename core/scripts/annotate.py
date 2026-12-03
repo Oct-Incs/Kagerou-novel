@@ -84,7 +84,20 @@ def annotate(line):
     return s
 
 
-body = "\n".join(annotate(l) for l in text.splitlines())
+# 原文の節の段落（空でない行）に〔段N〕の番号を振る（監査の「原文との対応」が全段落を覆うことを review_gate が確かめる）
+from law import source_paras  # noqa: E402
+_lines, _k, _in = [], 0, "## 原文" not in text
+for l in text.splitlines():
+    if l.startswith("## 原文"):
+        _in = True
+        _lines.append(l)
+        continue
+    if _in and l.strip() and not l.startswith("## "):
+        _k += 1
+        l = f"〔段{_k}〕" + l
+    _lines.append(l)
+assert _k == len(source_paras(text)), "段の数え方が law.source_paras と食い違う"
+body = "\n".join(annotate(l) for l in _lines)
 head = f"""---
 id: "{_key}"
 source: source/{ep}.md

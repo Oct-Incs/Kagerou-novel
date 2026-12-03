@@ -29,7 +29,9 @@
 7. **命じられた作業だけを行う**（2026-12-02 ユーザー指示）：問いには答えるだけにし、推敲稿・設計書・Notion の本文を、ユーザーの明示の指示なしに変えない。誤りに気づいたら、報告と提案にとどめる
 
 ### 停止（WORK.md の halted）
-- 作品の `WORK.md` の `- halted: true` の間は、推敲の工程（Step0〜6、再推敲、掲載）に入らない。`annotate.py`・`pack.py`・`state.py --apply`・`notion_publish.py`・`vocab.py --merge`（フェーズ0の `phase0: true` の間を除く）は機械的に止まり、pre-commit フックが drafts/・plans/ の変更のコミットを拒む（`core/scripts/law.py`・`.githooks/pre-commit`）
+- 作品の `WORK.md` の `- halted: true` の間は、推敲の工程（Step0〜6、再推敲、掲載）に入らない。`annotate.py`・`pack.py`・`state.py --apply`・`notion_publish.py`・`vocab.py --merge` と `split_log.py`（この二つはフェーズ0＝`phase0: true` で推敲稿が一つも無い間を除く）は機械的に止まり、pre-commit フックが drafts/・plans/ の変更のコミットを拒む（`core/scripts/law.py`・`.githooks/pre-commit`）
+- `pack.py --audit` は停止中の監査・検証の読み出しだけに使う（関門を警告に変えて出す。稼働中は使えない）。その出力で推敲稿・設計書を書かない（停止中の drafts/・plans/ の変更はフックがコミットさせない）
+- 承認の後の工程（`state.py --apply`・`notion_publish.py`）は、停止とは別に、推敲稿の lint の ERROR 0 と監査の記録の「原文との対応」（全段落の覆い）を確かめる（`law.py` の review_gate）
 - 停止中は、リポジトリの構築・監査などユーザーに命じられた作業だけを行う。**停止中は「先に進めますか」と尋ねない**。完成したら完成を報告するだけにする
 - 解除は、ユーザーの明言を決定台帳に登録してから `- halted: false  # 解除 <決定台帳の ID>` にする。WORK.md が読めない、halted の行が無い、解除の ID が台帳に無いときは、止まっている扱いになる（フェイルクローズ）
 

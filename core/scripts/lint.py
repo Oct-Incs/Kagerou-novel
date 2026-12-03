@@ -78,20 +78,22 @@ def main():
             # §9（相談事項とユーザーの回答）は承認の記録（履歴）なので照合しない。語は後の決定と登録簿が優先し、
             # pack.py がそう明記して渡す。§9 以外が推敲の指示で、ここは ERROR 0 でなければ pack が推敲に進ませない
             src_t = Path(f).read_text(encoding="utf-8")
-            if "## 9." in src_t:
-                head9, rest9 = src_t.split("## 9.", 1)
+            _m9 = re.search(r"(?m)^## 9\.", src_t)
+            if _m9:
+                head9, rest9 = src_t[:_m9.start()], src_t[_m9.end():]
                 after9 = re.split(r"(?m)^(?=## (?!9\.))", rest9, maxsplit=1)
                 src_t = head9 + (after9[1] if len(after9) > 1 else "")
             # 補正の記録の行は「→」の左（原文の言い方）だけを除き、右（正）は照合する。
             # ただし左が原文の引用（「…」で終わる・「原文」を含む）でない「→」（流れを表す矢印）は除かない
             def _cut(l):
+                # 「→」の左の「…」（原文の言い方の引用）だけを除く。左のそれ以外の語と、右は照合する
                 if "→" not in l:
                     return l
                 left, right = l.split("→", 1)
-                return right if (left.rstrip().endswith(("」", "』")) or "原文" in left) else l.replace("→", " ")
+                return re.sub(r"[「『][^」』]*[」』]", " ", left) + " " + _cut(right)
             lines = [_cut(l) for l in src_t.splitlines()]
             tmp = Path(tempfile.mkstemp(suffix=".md")[1]); tmp.write_text("\n".join(lines), encoding="utf-8")
-            r = vocab_check(a.work, tmp, f)
+            r = vocab_check(a.work, tmp, f, plan=True)
             failed = failed or r
         sys.exit(1 if failed else 0)
     for f in a.files:
@@ -172,13 +174,15 @@ def main():
     sys.exit(1 if failed else 0)
 
 
-def vocab_check(work, path, label):
+def vocab_check(work, path, label, plan=False):
     """正本の登録簿との照合（vocab.py）。ERROR があれば True"""
     import subprocess
     m = re.search(r"ep(\d+)", str(label))
     cmd = [sys.executable, str(ROOT / "core/scripts/vocab.py"), str(work), str(path)]
     if m:
         cmd += ["--ep", m.group(1)]
+    if plan:
+        cmd += ["--plan"]
     r = subprocess.run(cmd, capture_output=True, text=True)
     print(r.stdout.replace(str(path), str(label)), end="")
     return r.returncode != 0

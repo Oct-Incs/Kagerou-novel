@@ -218,6 +218,8 @@ def main():
     ap.add_argument("--ep", type=int, help="話数（秘匿の開示の判定に使う。省略時はファイル名から）")
     ap.add_argument("--candidates", action="store_true")
     ap.add_argument("--merge")
+    ap.add_argument("--plan", action="store_true",
+                    help="設計書の照合：不可は全文で ERROR。未登録は「」の中（本文になる台詞・語）だけ ERROR、地の説明は INFO。秘匿は INFO（設計書は読者に出ない）")
     a = ap.parse_args()
     reg = Registry(a.work)
 
@@ -282,8 +284,18 @@ def main():
         if ep is None:
             m = re.search(r"ep(\d+)", Path(f).stem)
             ep = int(m.group(1)) if m else None
-        u, bad, cond, sec, ctx = reg.check(Path(f).read_text(encoding="utf-8"), ep)
-        print(f"## {f}（語彙の照合）")
+        _txt = Path(f).read_text(encoding="utf-8")
+        u, bad, cond, sec, ctx = reg.check(_txt, ep)
+        print(f"## {f}（語彙の照合{'・設計書' if a.plan else ''}）")
+        if a.plan:
+            quoted = "\n".join(re.findall(r"「([^」\n]*)」", _txt))
+            uq = reg.check(quoted, ep)[0] if quoted else {}
+            meta = {w: c for w, c in u.items() if w not in uq}
+            if meta:
+                print(f"- [INFO] 設計の説明の未登録の語 {len(meta)}種（本文に入れる前に登録する）：" + "、".join(list(meta)[:30]))
+            if sec:
+                print(f"- [INFO] 秘匿の語（設計書の指示では可。本文に出さない）：" + "、".join(sec))
+            u, sec = uq, {}
         for w, c in bad.most_common():
             v = reg.terms[w]
             print(f"- [ERROR] 不可「{w}」{c}回：{v[1]}（{v[3]}）")

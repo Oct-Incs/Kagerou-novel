@@ -37,7 +37,7 @@ def halted(work):
         dec = lt[lt.index("## 決定"):lt.index("## 未決")] if "## 決定" in lt and "## 未決" in lt else ""
         row = next((l for l in dec.splitlines() if l.startswith(f"| {r.group(1)} |")), None)
         src = row.split(" | ")[2] if row and row.count(" | ") >= 3 else ""
-        if not row or "〔停止の解除〕" not in row or not re.search(r"20\d\d-\d\d-\d\d", src) or "ユーザー" not in src:
+        if not row or "〔停止の解除〕" not in row or not re.search(r"20\d\d-\d\d-\d\d", src) or "ユーザー" not in src or re.search(r"推敲者|ユーザーではない|代理|推測", src):
             return (f"解除の決定 ID {r.group(1)} が、決定台帳の「決定」の表に「〔停止の解除〕」の印と、出典の欄の「ユーザー」と日付つきで無い"
                     "（ユーザーの明言を登録した行だけが停止を解く。止まっている扱い）")
         return None
@@ -76,7 +76,8 @@ def fingerprint(work, n, key):
     m = work / "materials"
     # 00 決定台帳を除く正本の全部（01 根幹・02 作法も独立注記の材料）と、照合の道具 vocab.py・annotate.py
     files = [work / f"source/ep{key}.md"] + sorted(p for p in m.rglob("*") if p.name != "00_決定台帳.md")
-    files += [Path(__file__).resolve().parent / "vocab.py", Path(__file__).resolve().parent / "annotate.py"]
+    files += [Path(__file__).resolve().parent / "vocab.py", Path(__file__).resolve().parent / "annotate.py",
+              Path(__file__).resolve().parents[1] / "agents/注記.md"]
     h = hashlib.sha1()
     for f in files:
         if f.is_file():
@@ -88,26 +89,56 @@ def fingerprint(work, n, key):
     return h.hexdigest()[:16]
 
 
+def source_paras(text):
+    """原文の「## 原文」の節の段落（空でない行）の一覧。annotate.py が〔段N〕の番号を振り、review_gate が覆いを確かめる"""
+    if "## 原文" in text:
+        text = text.split("## 原文", 1)[1].split("\n", 1)[1] if "\n" in text.split("## 原文", 1)[1] else ""
+    return [l for l in text.splitlines() if l.strip()]
+
+
 def review_gate(work, key):
-    """承認の後の工程（state.py --apply・notion_publish.py）に入る前の関門。監査の記録 reviews/epNNN.md が
-    result: pass で、「原文との対応」の表（原文の場面ごとの扱い）を持つこと（推敲が執筆になっていないことの記録）。"""
-    p = Path(work) / f"reviews/ep{key}.md"
+    """承認の後の工程（state.py --apply・notion_publish.py）に入る前の関門。
+    1. 推敲稿が lint で ERROR 0（不可・未登録・開示前の秘匿の語が無い）
+    2. 監査の記録 reviews/epNNN.md が result: pass で、「## 1-3. 原文との対応」の表が、原文の全段落（〔段N〕）を
+       一つ残らず覆う（推敲が執筆になっていないことの記録。表の各行の扱いと、削った・加筆したの根拠）"""
+    import subprocess
+    work = Path(work)
+    d = work / f"drafts/ep{key}.md"
+    if not d.exists():
+        return f"推敲稿 drafts/ep{key}.md が無い"
+    lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), str(d), "--work", str(work)],
+                        capture_output=True, text=True)
+    if lr.returncode != 0:
+        return f"推敲稿の lint に ERROR がある（不可・未登録・秘匿の語。直してから）"
+    p = work / f"reviews/ep{key}.md"
     if not p.exists():
         return f"監査の記録 reviews/ep{key}.md が無い"
     t = p.read_text(encoding="utf-8")
     if not re.search(r"(?m)^result:\s*pass\b", t):
         return f"reviews/ep{key}.md の result が pass でない"
-    if "原文との対応" not in t:
-        return f"reviews/ep{key}.md に「原文との対応」の節が無い（core/templates/review.md 1-3。推敲であって執筆でないことの記録）"
-    sec = t[t.index("原文との対応"):]
-    sec = re.split(r"(?m)^## ", sec)[0] if "\n## " in sec else sec
+    mh = re.search(r"(?m)^## 1-3\. 原文との対応.*$", t)
+    if not mh:
+        return f"reviews/ep{key}.md に見出し「## 1-3. 原文との対応」が無い（core/templates/review.md）"
+    sec = re.split(r"(?m)^## ", t[mh.end():])[0]
     rows = [l for l in sec.splitlines() if l.startswith("|") and not l.startswith("|---") and "原文の場面" not in l]
-    if not rows:
-        return f"reviews/ep{key}.md の「原文との対応」の表が空"
+    src = work / f"source/ep{key}.md"
+    n_para = len(source_paras(src.read_text(encoding="utf-8"))) if src.exists() else 0
+    covered = set()
     for l in rows:
         c = [x.strip() for x in l.strip("|").split("|")]
         if len(c) < 4 or c[2] not in ("残した", "直した", "削った", "加筆した"):
-            return f"reviews/ep{key}.md の「原文との対応」の行の扱いが読めない：{l[:60]}"
+            return f"「原文との対応」の行の扱いが読めない：{l[:60]}"
         if c[2] in ("削った", "加筆した") and not c[3]:
-            return f"reviews/ep{key}.md の「原文との対応」で、{c[2]}の根拠が空：{l[:60]}"
+            return f"「原文との対応」で、{c[2]}の根拠が空：{l[:60]}"
+        if c[2] == "加筆した" and not re.search(r"段\d", c[0]):
+            continue   # 原文に無い加筆の場面は、段の番号なしでよい（根拠は必須）
+        segs = re.findall(r"段\s*(\d+)(?:\s*[〜~～\-]\s*(?:段)?\s*(\d+))?", c[0])
+        if not segs:
+            return f"「原文との対応」の原文の場面に〔段N〕の番号が無い：{l[:60]}（注記つき原文の段の番号で書く）"
+        for a, b in segs:
+            covered |= set(range(int(a), int(b or a) + 1))
+    missing = sorted(set(range(1, n_para + 1)) - covered)
+    if missing:
+        shown = "・".join(str(x) for x in missing[:15]) + ("…" if len(missing) > 15 else "")
+        return f"「原文との対応」が原文の段落を覆っていない（原文 {n_para} 段のうち、段 {shown} が無い）"
     return None

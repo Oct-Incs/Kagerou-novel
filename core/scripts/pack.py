@@ -139,11 +139,12 @@ def main():
         lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), "--plan", "--work", str(work),
                              str(work / f"plans/{ep}.md")], capture_output=True, text=True)
         if lr.returncode != 0:
-            msg = "[pack] 設計書に lint --plan の ERROR がある（古い語・不可の語を、設計書の段で直してから）：\n" + lr.stdout[-1500:]
+            msg = "[pack] 設計書に lint --plan の ERROR がある（古い語・不可の語を、設計書の段で直してから）：\n" + "\n".join(
+                l for l in lr.stdout.splitlines() if "[ERROR]" in l)
             if not a.audit:
                 sys.exit(msg)
             warns.append(msg)
-    scan = annotated + "\n" + plan
+    scan = annotated + ("\n" + plan if a.purpose != "annotate" else "")
     if a.purpose == "review":
         # 校閲は推敲稿に出るものすべてを照らす。推敲稿に出た人物・物のカードを漏らさない
         scan += "\n" + read(work / f"drafts/{ep}.md")
@@ -179,7 +180,9 @@ def main():
         out.append(f"<!-- materials/{c} -->\n" + t)
         if c in people:
             lim = 80 if re.search(rf"(?m)^\| {re.escape(Path(c).stem)} \| 主人公", read(m / "05_実体/INDEX.md")) else 40
-            if len(t.splitlines()) > lim:
+            # 「## 決定」の節は数えない（決定を経路の外へ出してカードを短くすることはしない）
+            body_only = re.sub(r"(?ms)^## 決定.*?(?=^## |\Z)", "", t)
+            if len(body_only.splitlines()) > lim:
                 warns.append(f"カードが長い（目安{lim}行。05_実体/README）：{c}。経緯は bible/経緯/canon.md へ")
 
     # 呼称表
@@ -227,11 +230,14 @@ def main():
     last = read(work / f"drafts/ep{pk}.md").splitlines() if pk else []
     if last:
         out.append(f"# 直前の話（ep{pk}）の推敲稿の結び\n" + "\n".join(last[-40:]))
-    if plan:
+    if plan and a.purpose != "annotate":   # 注記の段（Step0）は設計の前。設計書を見せない
+        lint_note = ("§9 以外（§1〜§8・§10）が推敲の指示で、lint --plan の ERROR 0 を通っている"
+                     if a.purpose in ("draft", "review") and not any("lint --plan の ERROR" in w for w in warns)
+                     else "**この設計書は lint --plan を通っていない**（設計の段で書き直す途中、または監査の読み出し）。不可の語・古い語を推敲稿へ持ち込まない")
         out.append(f"<!-- plans/{ep}.md（設計書の全文。§9 の承認済みの決定は決定台帳の経路「設計書:{n}」） -->\n"
                    "> **§9 は承認の記録（履歴）**。中身は承認されたとおり守るが、**語は後の決定と正本の登録簿が優先**する"
                    "（例：DD-003 の羽織→胴服・網元→浦の長）。後の回答で撤回・変更された項目は、後の回答に従う。"
-                   "§9 以外（§1〜§8・§10）が推敲の指示で、lint --plan の ERROR 0 を通っている\n\n" + plan)
+                   + lint_note + "\n\n" + plan)
     if annotated:
         out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + annotated)
 
