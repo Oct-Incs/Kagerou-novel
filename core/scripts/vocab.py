@@ -110,7 +110,7 @@ class Registry:
                 names = {f.stem}
                 h = re.match(r"#\s*(.+)", t)
                 if h:
-                    # 見出しの別名（→ 影教 → 尼子教定 など）。カード名の一部（「堂前影久の母」の「堂前影久」）は取らない
+                    # 見出しの別名（「# 甲 → 乙 → 丙」の乙・丙）。カード名の一部（「甲の母」の「甲」）は取らない
                     head = re.split(r"[※。]", h.group(1))[0]          # 見出しの注記（※…）は名として読まない
                     for n in re.findall(r"[一-龥々ヶ]{2,}", re.sub(r"（.*?）", "", head)):
                         if n == f.stem or n not in f.stem:
@@ -128,7 +128,7 @@ class Registry:
                                     if src not in self.owners[item]:
                                         self.owners[item].append(src)
                                 continue                       # 人物の一字の呼び名（殿・若）は引き当てにも語にも使わない
-                            for r in runs:                      # 仮名まじりの呼び名（堂前屋の旦那、中村の御所）の漢字の連なりは
+                            for r in runs:                      # 仮名まじりの呼び名（「甲屋の旦那」「乙の御所」の形）の漢字の連なりは
                                 if len(r) < 2:                  # カードの引き当てにだけ使い、語としては登録しない
                                     continue                    # （語の判定は 03_世界/称号と呼称 で行う。N-30）
                                 if r == item:

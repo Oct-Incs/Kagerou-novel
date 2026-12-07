@@ -52,6 +52,18 @@ for f in sorted(set(paths)):
     h = halted_any(m.group(1))
     if h is not None:
         bad.append(f"{f}：作品 {m.group(1)} は停止中（{h[:60]}）")
+# halted の値は true か、正しい解除の false だけ（値を一時的に読めない形へ変えて、履歴の検査をくぐる道を塞ぐ。第8監査 F-1）
+for f in sorted(set(paths)):
+    mw = re.fullmatch(r"works/([^/]+)/WORK\.md", f)
+    if not mw:
+        continue
+    _iw = subprocess.run(["git", "show", f":{f}"], capture_output=True, text=True)
+    if _iw.returncode != 0:
+        bad.append(f"{f}：WORK.md を消さない")
+        continue
+    _vals = re.findall(r"(?m)^-\s*halted\s*:\s*(\S+)", _iw.stdout)
+    if len(_vals) != 1 or _vals[0].lower() not in ("true", "false"):
+        bad.append(f"{f}：halted の行は一つで、値は true か false（解除 HL-NNN つき）に限る（今：{_vals}）")
 # 停止の解除（HL-）は単独のコミットに限る：解除の行の追加や halted: false への変更は、WORK.md と決定台帳だけを含むこと。
 # 解除の行の日付は、停止を記した日（HEAD の WORK.md の halted の行の日付）以後であること
 def head_text(f):

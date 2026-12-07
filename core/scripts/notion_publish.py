@@ -22,7 +22,10 @@ def api(method, url, body=None):
 _check = len(sys.argv) > 1 and sys.argv[1] == "--check"
 if _check:
     sys.argv.pop(1)
-work, ep = sys.argv[1], sys.argv[2]
+if len(sys.argv) < (3 if _check else 5):
+    sys.exit("使い方：notion_publish.py works/<slug> epNNN <公開番号> <題名>／notion_publish.py --check works/<slug> epNNN")
+work = sys.argv[1]
+ep = "ep" + parse_ep(sys.argv[2])[2]   # 「10」「ep10」「ep010」を同じ話のファイル名 ep010 にそろえる（関門と本文で別の話を読まない。M-3）
 stop_if_halted(work, "notion_publish.py（Notion への掲載）")
 _g = review_gate(work, parse_ep(ep)[2])
 if _g:

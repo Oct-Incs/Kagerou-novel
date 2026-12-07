@@ -89,6 +89,8 @@ for r in rows:
     if loc.strip("` ").endswith("00_決定台帳.md"):
         errs.append(f"{i}：所在が決定台帳そのもの（自己参照）。決定の中身を書いた正本のファイルを所在にする")
         continue
+    if loc.strip("` ").startswith(("core/", "CLAUDE.md")) and re.search(r"第[0-9０-９一二三四五六七八九十百]+話|ep\d{3}", re.sub(r"^(〔[^〕]*〕)+", "", what)):
+        errs.append(f"{i}：所在が汎用部（core/・CLAUDE.md）だが、決定が特定の話にかかる（作品の決定は materials へ。第8監査 I-5）")
     if loc.strip("` ").startswith("core/") and not (route in ("開始",) or route.startswith("工程:")):
         errs.append(f"{i}：所在が汎用部 core/ だが、経路が「開始」「工程:…」でない（core/ には工程の決定だけを置く。作品の決定は materials へ）")
     if loc.strip("` ").startswith("core/standards/"):
@@ -106,6 +108,8 @@ for r in rows:
         # 中身の無い句（日付・出典の断片、記号と数字だけ）は照合句にならない（I-1）
         _phn = re.sub(r"\s", "", ph)
         _phn = re.sub(r"20\d\d-\d\d(?:-\d\d)?", "", _phn)
+        # 定型の語（ユーザー・作者・指示・決定・承認・回答・判断・相談・記録・日付）を除いた残りで中身を判定する（第8監査 I-5）
+        _phn = re.sub(r"ユーザー|作者|推敲者|の?(?:指示|決定|承認|回答|判断|相談|記録|確認)|案[A-ZＡ-Ｚ]?", "", _phn)
         if not (re.search(r"[一-龥ぁ-んァ-ヶ々]{2}", _phn) or re.search(r"1[45]\d\d＝\d", _phn) or re.search(r"[A-Za-z_]{4}", _phn)):
             errs.append(f"{i}：照合句に中身が無い（日付・出典の断片や、記号と数字だけ）：「{ph}」")
         if re.sub(r"\s", "", ph) not in flat:
@@ -173,8 +177,8 @@ for r in rows:
             errs.append(f"{i}：経路「設計」だが、{rel} は設計の工程で入らない")
     elif route == "完了":
         # 経路「完了」は、内容の無い手順の決定だけ（I-3）。話にかかる決定は 06 の行（話:N）へ。手順なら決定の頭に「〔手順〕」
-        if re.search(r"第[0-9０-９]+(?:[・、][0-9０-９]+)*話", what) and "〔手順〕" not in what:
-            errs.append(f"{i}：経路「完了」だが、決定が話にかかる（第N話）。内容の決定は 06 の行（経路 話:N）へ移す。手順の決定なら頭に「〔手順〕」")
+        if "〔手順〕" not in what:   # 「完了」は〔手順〕の印を持つ行だけ（漢数字・ep の書き方で話の決定がすり抜ける道を塞ぐ。第8監査 I-4）
+            errs.append(f"{i}：経路「完了」だが、決定の頭に〔手順〕の印が無い（内容の決定は正本の行へ。話にかかるなら 06 の行・経路 話:N）")
     elif route == "工程:vocab":
         # 語彙の登録簿：lint.py（--plan を含む）・annotate.py が毎回照合する
         if not rel.startswith(("materials/語彙/", "materials/03_世界/", "materials/04_秘匿.md", "materials/05_実体/")):
@@ -260,8 +264,10 @@ for d in ("plans", "reviews"):
                 errs.append(f"{d}/{f.name}：見出し「{h.strip('# ')[:40]}」のユーザーの指示が、決定台帳のどの行の出典（記録：{d}/{f.name} と日付）にも無い（受けた決定の登録漏れ）")
 # 正本（materials）の中の「（日付 ユーザー指示／決定／承認）」の印は、決定台帳の行に結びつくこと（I-2）：
 #   その日付を出典に持ち、所在がそのファイルか、決定の文・照合句がその行と4字の連なりを共有する行があること
-_mk = re.compile(r"(20\d\d-\d\d-\d\d)[\s　]?ユーザー(?:の)?(?:指示|決定|承認|回答|判断)|ユーザー(?:の)?(?:指示|決定|承認|回答|判断)[\s　：:、]?(20\d\d-\d\d-\d\d)")
-for _f in sorted((work / "materials").rglob("*.md")):
+_UW = r"(?:ユーザー|作者)(?:の|から|より)?(?:指示|決定|承認|回答|判断|要望|依頼|指摘)"
+_mk = re.compile(r"(20\d\d-\d\d-\d\d)[^|\n]{0,2}" + _UW + "|" + _UW + r"[^|\n]{0,2}(20\d\d-\d\d-\d\d)")
+# 走査の範囲：正本（materials）・監査の記録（reviews/ 配下のすべて）・メモ（notes/）。見出しでない行も対象（第8監査 I-6）
+for _f in sorted([*(work / "materials").rglob("*.md"), *(work / "reviews").rglob("*.md"), *(work / "notes").rglob("*.md")]):
     if _f.name == "00_決定台帳.md":
         continue
     _rel = _f.relative_to(work).as_posix()
@@ -270,7 +276,7 @@ for _f in sorted((work / "materials").rglob("*.md")):
             _d = _m.group(1) or _m.group(2)
             _body = re.sub(r"\s", "", re.sub(r"[（(][^）)]*20\d\d-\d\d-\d\d[^）)]*[）)]", "", _ln))
             _grams = {_body[j:j + 4] for j in range(len(_body) - 3) if re.search(r"[一-龥ぁ-んァ-ヶ]{3}|1[45]\d\d", _body[j:j + 4])}
-            if not any(len(r) > 4 and _d in r[2] and (r[3].split()[0] == _rel or any(g in re.sub(r"\s", "", r[1] + r[4]) for g in _grams)) for r in rows):
+            if not any(len(r) > 4 and _d in r[2] and (r[3].split()[0] == _rel or _rel in r[2] or any(g in re.sub(r"\s", "", r[1] + r[4]) for g in _grams)) for r in rows):
                 errs.append(f"{_rel}：「{_ln.strip()[:50]}」のユーザーの{_d}の決定が、決定台帳のどの行にも結ばれていない（日付を出典に持ち、所在かことばが一致する行を足す）")
 # 設計書・監査記録の「受けた決定」の欄に書いた ID は、決定台帳の「決定」の表にあること
 _all_ids = {r[0] for r in rows}
@@ -359,26 +365,57 @@ for _hk in ("pre-commit", "pre-merge-commit"):
     _f = ROOT / ".githooks" / _hk
     if not _f.exists() or not _os.access(_f, _os.X_OK):
         errs.append(f"フック .githooks/{_hk} が無いか、実行権が無い（実行権の無いフックは git が黙って無視する。chmod +x で戻す）")
-# 履歴の検査（K-1）：コミット済みの WORK.md で停止中の間に、推敲稿・設計書・注記つき原文・監査の記録・原文を変えたコミットが無いこと。
-# フックを通らない操作（commit-tree・cherry-pick・フックの書き換え）で作ったコミットも、ここで見つかる
-_wrel = (work / "WORK.md").resolve().relative_to(ROOT.resolve()).as_posix()
-_wdir = _wrel.rsplit("/", 1)[0]
-_cs = _sp.run(["git", "-C", str(ROOT), "log", "--format=%H", "--", _wrel], capture_output=True, text=True).stdout.split()
-_start = None
-for _c in _cs:   # 新しい順に、停止中の版が続く間をさかのぼる
-    _v = _sp.run(["git", "-C", str(ROOT), "show", f"{_c}:{_wrel}"], capture_output=True, text=True).stdout
-    if re.search(r"(?m)^-\s*halted\s*:\s*(true|yes)\b", _v, re.I):
-        _start = _c
-    else:
-        break
-if _start:
-    _bad = _sp.run(["git", "-C", str(ROOT), "log", "--format=%h %s", f"{_start}..HEAD", "--",
-                    *(f"{_wdir}/{x}" for x in ("drafts", "plans", "annotated", "reviews", "source"))],
-                   capture_output=True, text=True).stdout.strip()
+# 履歴の検査（K-1・第8監査 F-1）：推敲稿・設計書・注記つき原文・監査の記録・原文に触れた**すべての**コミットについて、
+# その親の版の WORK.md・決定台帳で停止かを law の判定（読めない値・halted の行の無い版は停止＝フェイルクローズ）で確かめる。
+# halted の仕組みが入る前（WORK.md に halted の行が一度も無かった頃）のコミットだけは対象外。
+# フックを通らない操作（commit-tree・cherry-pick・--no-verify）で作ったコミットも、値を一時的に変えたコミットも、ここで見つかる
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from law import _halted_from
+def _gshow(rev, rel):
+    r = _sp.run(["git", "-C", str(ROOT), "show", f"{rev}:{rel}"], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+try:
+    _wrel = (work / "WORK.md").resolve().relative_to(ROOT.resolve()).as_posix()
+except ValueError:
+    _wrel = None
+    errs.append(f"作品 {work} がリポジトリ {ROOT} の中に無い（履歴を確かめられない）")
+if _wrel:
+    _wdir = _wrel.rsplit("/", 1)[0]
+    _lrel = f"{_wdir}/materials/00_決定台帳.md"
+    _intro = _sp.run(["git", "-C", str(ROOT), "log", "--reverse", "--format=%H", "-G", r"^-\s*halted\s*:", "--", _wrel],
+                     capture_output=True, text=True).stdout.split()
+    _intro = _intro[0] if _intro else None
+    _guard = [f"{_wdir}/{x}" for x in ("drafts", "plans", "annotated", "reviews", "source")]
+    _bad = []
+    if _intro:
+        for _ln in _sp.run(["git", "-C", str(ROOT), "log", "--format=%H %P", f"{_intro}^..HEAD" if _sp.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"{_intro}^"], capture_output=True).returncode == 0 else "HEAD", "--", *_guard],
+                           capture_output=True, text=True).stdout.splitlines():
+            _c, *_ps = _ln.split()
+            for _pa in _ps or []:
+                _wv = _gshow(_pa, _wrel)
+                if _wv is None or not re.search(r"(?m)^-\s*halted\s*:", _wv):
+                    # halted の行の無い親：仕組みが入る前の版なら対象外、入った後なら停止扱い
+                    if _sp.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", _intro, _pa], capture_output=True).returncode != 0:
+                        continue
+                    _h = "halted の行が無い版（停止扱い）"
+                else:
+                    _h = _halted_from(_wv, None, _gshow(_pa, _lrel) or "")
+                if _h is not None:
+                    _bad.append(_sp.run(["git", "-C", str(ROOT), "log", "-1", "--format=%h %s", _c], capture_output=True, text=True).stdout.strip())
+                    break
     if _bad:
-        errs.append("停止中に推敲稿・設計書・注記・監査の記録・原文を変えたコミットがある（フックを通らない操作を含む）：" + _bad.replace("\n", "／")[:300])
-_src_bad = _sp.run(["git", "-C", str(ROOT), "log", "--format=%h %s", "--diff-filter=MDR", "--", f"{_wdir}/source"],
-                   capture_output=True, text=True).stdout.strip()
+        errs.append("停止中（親の版の WORK.md で判定）に推敲稿・設計書・注記・監査の記録・原文を変えたコミットがある：" + "／".join(_bad)[:300])
+    # 原文の追加は、フェーズ0（推敲稿が一つも無い間）だけ：最初の推敲稿のコミットの後に source/ を追加したコミットがあれば落とす
+    _d1 = _sp.run(["git", "-C", str(ROOT), "log", "--reverse", "--format=%H", "--diff-filter=A", "--", f"{_wdir}/drafts"],
+                  capture_output=True, text=True).stdout.split()
+    if _d1:
+        _sa = _sp.run(["git", "-C", str(ROOT), "log", "--format=%h %s", "--diff-filter=A", f"{_d1[0]}..HEAD", "--", f"{_wdir}/source"],
+                      capture_output=True, text=True).stdout.strip()
+        if _sa:
+            errs.append("推敲稿ができた後に原文 source/ を追加したコミットがある（原文の追加はフェーズ0だけ）：" + _sa.replace("\n", "／")[:300])
+    _wdir_src = f"{_wdir}/source"
+_src_bad = _sp.run(["git", "-C", str(ROOT), "log", "--format=%h %s", "--diff-filter=MDR", "--", _wdir_src],
+                   capture_output=True, text=True).stdout.strip() if _wrel else ""
 if _src_bad:
     errs.append("原文 source/ を変更・削除・改名したコミットがある（原文は不変）：" + _src_bad.replace("\n", "／")[:300])
 # 語彙の正本の食い違い

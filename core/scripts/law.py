@@ -77,9 +77,24 @@ def phase0(work):
     """フェーズ0（正本の構築）か：WORK.md に「- phase0: true」の行があり、推敲稿が一つも無い間だけ真。
     推敲を始めた作品で phase0 の一行を足しても通さない（vocab.py --merge・split_log.py が共通に使う）"""
     w = Path(work) / "WORK.md"
-    if not w.exists() or not re.search(r"(?m)^-\s*phase0\s*:\s*true\b", w.read_text(encoding="utf-8")):
+    pat = r"(?m)^-\s*phase0\s*:\s*true\b"
+    if not w.exists() or not re.search(pat, w.read_text(encoding="utf-8")):
         return False
-    return not any((Path(work) / "drafts").glob("ep*.md"))
+    if any((Path(work) / "drafts").glob("ep*.md")):
+        return False
+    # コミット済み（HEAD）の版でもフェーズ0であること：作業ツリーだけで phase0 の行を足し、推敲稿をよけても通さない（第8監査 I-1）
+    hw = _git_head(w)
+    if hw is not None:
+        if not re.search(pat, hw):
+            return False
+        import subprocess
+        d = (Path(work) / "drafts").resolve()
+        top = subprocess.run(["git", "-C", str(Path(work).resolve()), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        rel = d.relative_to(Path(top).resolve()).as_posix()
+        ls = subprocess.run(["git", "-C", top, "ls-tree", "--name-only", "HEAD", rel + "/"], capture_output=True, text=True).stdout
+        if re.search(r"/ep[^/]*\.md$", ls, re.M):
+            return False
+    return True
 
 
 def stop_if_halted(work, what, audit=False):
@@ -134,7 +149,21 @@ def source_paras(text):
     return [l for l in text.splitlines() if l.strip()]
 
 
-_BASIS = r"設計書\s*§\s*\d|(?<![0-9])§\s*\d|06\s*の?行|注記\s*[〔「（(:：]|〔注|段\s*\d|(?<![A-Za-z])[A-Z]{1,3}-\d+|C-\d+"
+
+
+def _basis_ok(b, refs):
+    """根拠が実在のものを指すか：設計書の節 §N（設計書に「## N.」がある）、ID（決定台帳・06・相談記録にある）、
+    注記〔…〕（その言葉が注記つき原文の注記にある）。段の番号や語だけは根拠にならない（第8監査 I-2）"""
+    for s in re.findall(r"§\s*(\d+)", b):
+        if s in refs["secs"]:
+            return True
+    for x in re.findall(r"(?<![A-Za-z])([A-Z]{1,3}-\d+)", b):
+        if x in refs["ids"]:
+            return True
+    for q in re.findall(r"注記\s*[〔「]([^〕」]{4,})[〕」]", b):
+        if re.sub(r"\s", "", q) in refs["ann"]:
+            return True
+    return False
 
 
 def file_sha(f):
@@ -184,11 +213,25 @@ def review_gate(work, key):
     s12 = re.search(r"(?ms)^## 1-2\. [^\n]*\n(.*?)(?=^## )", t)
     if not s12 or len(re.sub(r"\s", "", s12.group(1))) < 200 or "出力をそのまま貼る" in s12.group(1):
         return f"reviews/ep{key}.md の「## 1-2.」に独立校閲の出力が無い（core/agents/校閲.md の出力を貼る）"
+    # §1 は、今の推敲稿で lint を実行した出力の判定の行（「- [」で始まる行）を、すべて含むこと（第8監査 I-2）
+    _fresh = [x.strip() for x in lr.stdout.splitlines() if x.strip().startswith("- [")]
+    _miss = [x for x in _fresh if x not in s1.group(1)]
+    if _miss:
+        return f"reviews/ep{key}.md の「## 1.」が、今の推敲稿の lint の出力と一致しない（無い行：{_miss[0][:50]}）"
+    # 根拠の照合に使う実在の参照：設計書の節・決定台帳と 06 と相談記録の ID・注記つき原文の注記
+    _plan_t = (work / f"plans/ep{key}.md").read_text(encoding="utf-8") if (work / f"plans/ep{key}.md").exists() else ""
+    _ids_t = "".join((work / q).read_text(encoding="utf-8") for q in ("materials/00_決定台帳.md", "materials/06_話別補正.md", "bible/経緯/consultations.md") if (work / q).exists())
+    _ann_t = (work / f"annotated/ep{key}.md").read_text(encoding="utf-8") if (work / f"annotated/ep{key}.md").exists() else ""
+    refs = {"secs": set(re.findall(r"(?m)^##\s*(\d+)\.", _plan_t)), "ids": set(re.findall(r"(?<![A-Za-z])([A-Z]{1,3}-\d+)", _ids_t)),
+            "ann": re.sub(r"\s", "", _ann_t.split("## 原文", 1)[0] + "".join(re.findall(r"〔[^〕]*〕", _ann_t)))}
     mh = re.search(r"(?m)^## 1-3\. 原文との対応.*$", t)
     if not mh:
         return f"reviews/ep{key}.md に見出し「## 1-3. 原文との対応」が無い（core/templates/review.md）"
     sec = re.split(r"(?m)^## ", t[mh.end():])[0]
-    rows = [l for l in sec.splitlines() if l.startswith("|") and not l.startswith("|---") and "原文の場面" not in l]
+    _tl = [l for l in sec.splitlines() if l.startswith("|")]
+    # 表の見出しの行（区切りの行 |---| の直前の行）だけを除く（「原文の場面」の語を含む本当の行を飛ばさない。M-4）
+    _hdr = {_tl[k - 1] for k in range(1, len(_tl)) if _tl[k].startswith("|---")}
+    rows = [l for l in _tl if not l.startswith("|---") and l not in _hdr]
     src = work / f"source/ep{key}.md"
     paras = source_paras(src.read_text(encoding="utf-8")) if src.exists() else []
     n_para = len(paras)
@@ -198,9 +241,10 @@ def review_gate(work, key):
         c = [x.strip() for x in l.strip("|").split("|")]
         if len(c) < 4 or c[2] not in ("残した", "直した", "削った", "加筆した"):
             return f"「原文との対応」の行の扱いが読めない：{l[:60]}"
-        if c[2] in ("直した", "削った", "加筆した") and not re.search(_BASIS, c[3]):
-            return (f"「原文との対応」で、{c[2]}の根拠が具体的でない：{l[:60]}"
-                    "（設計書 §N・06 の行・注記〔…〕・決定の ID〔U-123 など〕のどれかを書く。「注記」「設計書」の語だけは不可）")
+        if c[2] in ("直した", "削った", "加筆した") and not _basis_ok(c[3], refs):
+            return (f"「原文との対応」で、{c[2]}の根拠が、実在するものを指していない：{l[:60]}"
+                    "（設計書に実在する節 §N、決定台帳・06・相談記録に実在する ID〔U-123・K-14・C-001 など〕、"
+                    "注記つき原文に実在する注記の言葉〔注記〔…〕〕のどれかを書く。段の番号や「注記」の語だけは根拠にならない）")
         if c[2] == "加筆した" and not re.search(r"段\d", c[0]):
             continue   # 原文に無い加筆の場面は、段の番号なしでよい（根拠は必須）
         segs = re.findall(r"段\s*(\d+)(?:\s*[〜~～\-]\s*(?:段)?\s*(\d+))?", c[0])
@@ -208,6 +252,8 @@ def review_gate(work, key):
             return f"「原文との対応」の原文の場面に〔段N〕の番号が無い：{l[:60]}（注記つき原文の段の番号で書く）"
         rng = set()
         for a, b in segs:
+            if int(a) < 1 or int(b or a) < int(a):
+                return f"「原文との対応」の段の番号が不正（段0・逆向きの範囲）：{l[:60]}"
             rng |= set(range(int(a), int(b or a) + 1))
         if rng and max(rng) > n_para:
             return f"「原文との対応」の段の番号が原文の段の数（{n_para}）を超える：{l[:60]}"
