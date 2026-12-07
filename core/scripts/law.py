@@ -15,11 +15,37 @@ import sys
 from pathlib import Path
 
 
+def _git_head(path):
+    """path のコミット済み（HEAD）の版の中身。git の外・未コミットなら None"""
+    import subprocess
+    path = Path(path).resolve()
+    top = subprocess.run(["git", "-C", str(path.parent if not path.is_dir() else path), "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True)
+    if top.returncode != 0:
+        return None
+    rel = path.relative_to(Path(top.stdout.strip()).resolve()).as_posix()
+    r = subprocess.run(["git", "-C", top.stdout.strip(), "show", f"HEAD:{rel}"], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
 def halted(work):
+    """作業ツリーの版と、コミット済み（HEAD）の版の両方で判定し、どちらかが停止なら停止（K-2：解除はコミットして初めて効く）"""
     w = Path(work) / "WORK.md"
     if not w.exists():
         return "WORK.md が無い"
-    t = w.read_text(encoding="utf-8")
+    h = _halted_from(w.read_text(encoding="utf-8"), (Path(work) / "materials/00_決定台帳.md"))
+    if h is not None:
+        return h
+    hw = _git_head(w)
+    if hw is not None:
+        hl = _git_head(Path(work) / "materials/00_決定台帳.md")
+        h2 = _halted_from(hw, None, hl or "")
+        if h2 is not None:
+            return "コミット済みの WORK.md・決定台帳では停止中（解除は単独のコミットで初めて効く）：" + h2
+    return None
+
+
+def _halted_from(t, led_path, led_text=None):
     ms = list(re.finditer(r"^-\s*halted\s*:\s*(\S+)(.*)$", t, flags=re.M | re.I))
     if not ms:
         return "WORK.md に halted の行が無い（止まっている扱い）"
@@ -33,8 +59,7 @@ def halted(work):
         r = re.search(r"解除\s*(HL-\d+)\b", rest)
         if not r:
             return "halted: false に解除専用の決定 ID（「# 解除 HL-001」の形）が無い（止まっている扱い）"
-        led = Path(work) / "materials/00_決定台帳.md"
-        lt = led.read_text(encoding="utf-8") if led.exists() else ""
+        lt = led_text if led_text is not None else (led_path.read_text(encoding="utf-8") if led_path and led_path.exists() else "")
         dec = lt[lt.index("## 決定"):lt.index("## 未決")] if "## 決定" in lt and "## 未決" in lt else ""
         row = next((l for l in dec.splitlines() if l.startswith(f"| {r.group(1)} |")), None)
         src = row.split(" | ")[2] if row and row.count(" | ") >= 3 else ""
@@ -109,6 +134,15 @@ def source_paras(text):
     return [l for l in text.splitlines() if l.strip()]
 
 
+_BASIS = r"設計書\s*§\s*\d|(?<![0-9])§\s*\d|06\s*の?行|注記\s*[〔「（(:：]|〔注|段\s*\d|(?<![A-Za-z])[A-Z]{1,3}-\d+|C-\d+"
+
+
+def file_sha(f):
+    import hashlib
+    f = Path(f)
+    return hashlib.sha1(f.read_bytes()).hexdigest()[:12] if f.exists() else "none"
+
+
 def review_gate(work, key):
     """承認の後の工程（state.py --apply・notion_publish.py）に入る前の関門。
     1. 推敲稿が lint で ERROR 0（不可・未登録・開示前の秘匿の語が無い）
@@ -136,6 +170,20 @@ def review_gate(work, key):
         pl = work / f"plans/ep{key}.md"
         if not pl.exists() or not re.search(r"(?m)^#+[^\n]*ユーザーの回答", pl.read_text(encoding="utf-8")):
             return f"設計書 plans/ep{key}.md にユーザーの承認（「ユーザーの回答」の見出し）が無い（review_mode: plan）"
+    # 監査の記録は、監査した推敲稿・設計書の版に結びつく（監査の後に書き換えたら監査をやり直す）
+    for k, f in (("draft_sha1", d), ("plan_sha1", work / f"plans/ep{key}.md")):
+        want = file_sha(f)
+        got = re.search(rf"(?m)^{k}:\s*([0-9a-f]+)", fm.group(1))
+        if not got or got.group(1) != want:
+            return (f"reviews/ep{key}.md の前付けの {k} が、今の {f.name} と一致しない（{got.group(1) if got else '無し'}→{want}）。"
+                    "監査した版の後に書き換えたなら、校閲と監査をやり直す（`python3 core/scripts/law.py sha <作品> epNNN` で値を出す）")
+    # §1（lint の出力）と §1-2（独立校閲の出力）が空でないこと
+    s1 = re.search(r"(?ms)^## 1\. .*?```\n(.*?)```", t)
+    if not s1 or len(s1.group(1).strip()) < 20 or "そのまま貼る" in s1.group(1):
+        return f"reviews/ep{key}.md の「## 1.」に lint の出力が貼られていない"
+    s12 = re.search(r"(?ms)^## 1-2\. [^\n]*\n(.*?)(?=^## )", t)
+    if not s12 or len(re.sub(r"\s", "", s12.group(1))) < 200 or "出力をそのまま貼る" in s12.group(1):
+        return f"reviews/ep{key}.md の「## 1-2.」に独立校閲の出力が無い（core/agents/校閲.md の出力を貼る）"
     mh = re.search(r"(?m)^## 1-3\. 原文との対応.*$", t)
     if not mh:
         return f"reviews/ep{key}.md に見出し「## 1-3. 原文との対応」が無い（core/templates/review.md）"
@@ -150,8 +198,9 @@ def review_gate(work, key):
         c = [x.strip() for x in l.strip("|").split("|")]
         if len(c) < 4 or c[2] not in ("残した", "直した", "削った", "加筆した"):
             return f"「原文との対応」の行の扱いが読めない：{l[:60]}"
-        if c[2] in ("削った", "加筆した") and not re.search(r"設計書|§\d|06|注記|段\d|[A-Z]{1,2}-\d+|C-\d+", c[3]):
-            return f"「原文との対応」で、{c[2]}の根拠が設計書の節・06 の行・注記・決定の ID を指していない：{l[:60]}"
+        if c[2] in ("直した", "削った", "加筆した") and not re.search(_BASIS, c[3]):
+            return (f"「原文との対応」で、{c[2]}の根拠が具体的でない：{l[:60]}"
+                    "（設計書 §N・06 の行・注記〔…〕・決定の ID〔U-123 など〕のどれかを書く。「注記」「設計書」の語だけは不可）")
         if c[2] == "加筆した" and not re.search(r"段\d", c[0]):
             continue   # 原文に無い加筆の場面は、段の番号なしでよい（根拠は必須）
         segs = re.findall(r"段\s*(\d+)(?:\s*[〜~～\-]\s*(?:段)?\s*(\d+))?", c[0])
@@ -168,9 +217,23 @@ def review_gate(work, key):
                 pf = re.sub(r"\s", "", re.sub(r"[〔（(][^〕）)]*[〕）)]", "", paras[k - 1]))
                 if len(pf) >= 8 and not any(pf[j:j + 8] in draft_flat for j in range(len(pf) - 7)):
                     return f"「原文との対応」で段{k}を「残した」とするが、推敲稿にその段の言葉が無い"
+                if 0 < len(pf) < 8 and pf not in draft_flat:
+                    return f"「原文との対応」で段{k}（短い段）を「残した」とするが、推敲稿にその段がそのまま無い"
         covered |= rng
+    if n_para and not any(re.search(r"\|\s*残した\s*\|", l) for l in rows):
+        return "「原文との対応」に「残した」段が一つも無い（原文を残さない稿は推敲でなく執筆。どれだけ残すかの目安は未決の決定）"
     missing = sorted(set(range(1, n_para + 1)) - covered)
     if missing:
         shown = "・".join(str(x) for x in missing[:15]) + ("…" if len(missing) > 15 else "")
         return f"「原文との対応」が原文の段落を覆っていない（原文 {n_para} 段のうち、段 {shown} が無い）"
     return None
+
+
+if __name__ == "__main__":
+    # python3 core/scripts/law.py sha <作品> epNNN：監査の記録の前付けに書く draft_sha1・plan_sha1 を出す
+    if len(sys.argv) == 4 and sys.argv[1] == "sha":
+        _n, _s, _k = parse_ep(sys.argv[3])
+        print(f"draft_sha1: {file_sha(Path(sys.argv[2]) / f'drafts/ep{_k}.md')}")
+        print(f"plan_sha1: {file_sha(Path(sys.argv[2]) / f'plans/ep{_k}.md')}")
+    else:
+        sys.exit("使い方：python3 core/scripts/law.py sha works/<slug> epNNN")

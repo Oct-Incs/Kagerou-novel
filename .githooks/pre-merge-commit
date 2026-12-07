@@ -1,0 +1,3 @@
+#!/bin/sh
+# マージのコミットにも pre-commit と同じ推敲の法の検査を掛ける（K-1）
+exec "$(git rev-parse --show-toplevel)/.githooks/pre-commit"

@@ -1,20 +1,31 @@
 #!/bin/sh
-# 推敲の法（core/WORKFLOW.md §0）：停止中の作品の推敲稿・設計書の変更と、原文（source/）の変更をコミットさせない。
+# 推敲の法（core/WORKFLOW.md §0）：停止中の作品の推敲稿・設計書・注記つき原文・監査の記録の変更と、原文（source/）の変更をコミットさせない。
+# マージのコミットにも同じ検査を掛ける（.githooks/pre-merge-commit）。フックを通らない操作（git commit-tree など）は routecheck が履歴で見つける
 # 有効にする：git config core.hooksPath .githooks（クローンのたびに一度。routecheck が設定を確かめる）。--no-verify は使わない（CLAUDE.md の禁止）
 python3 - <<'PY'
-import re, subprocess, sys
-sys.path.insert(0, "core/scripts")
-from law import halted
+import os, re, subprocess, sys, tempfile
+# 判定の道具 law.py は、コミット済み（HEAD）の版を使う（作業ツリーの law.py を書き換えて通す道を塞ぐ。K-1）
+_hl = subprocess.run(["git", "show", "HEAD:core/scripts/law.py"], capture_output=True, text=True)
+if _hl.returncode == 0:
+    _d = tempfile.mkdtemp()
+    open(os.path.join(_d, "law.py"), "w", encoding="utf-8").write(_hl.stdout)
+    sys.path.insert(0, _d)
+else:
+    sys.path.insert(0, "core/scripts")
+from law import halted, phase0
 # -z で引用を避け、-M で改名の旧パス・新パスの両方を見る。追加・削除・改名・変更のすべてを対象にする
 raw = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--cached", "--name-status", "-M", "-z"],
                      capture_output=True, text=True).stdout.split("\0")
-paths, i = [], 0
+paths, added, i = [], set(), 0
 while i < len(raw) and raw[i]:
     st = raw[i]
     if st.startswith(("R", "C")):
         paths += [raw[i + 1], raw[i + 2]]; i += 3
     else:
-        paths.append(raw[i + 1]); i += 2
+        paths.append(raw[i + 1])
+        if st == "A":
+            added.add(raw[i + 1])
+        i += 2
 # 作業ツリーの WORK.md と、index に入る WORK.md の両方を見て、どちらかが停止なら停止とする
 def halted_any(slug):
     h = halted(f"works/{slug}")
@@ -30,9 +41,11 @@ def halted_any(slug):
     return h
 bad = []
 for f in sorted(set(paths)):
-    m = re.match(r"works/([^/]+)/(drafts|plans|source)/", f)
+    m = re.match(r"works/([^/]+)/(drafts|plans|source|annotated|reviews)/", f)
     if not m:
         continue
+    if m.group(2) == "source" and f in added and phase0(f"works/{m.group(1)}"):
+        continue   # フェーズ0（推敲稿が一つも無い間）の原文の追加だけは通す（split_log.py の分割）
     if m.group(2) == "source":
         bad.append(f"{f}：原文（source/）は追加・削除・改名・変更のすべてを禁じる（CLAUDE.md の禁止）")
         continue

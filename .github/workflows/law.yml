@@ -1,0 +1,23 @@
+# 推敲の法（core/WORKFLOW.md §0）の機械の守りを、手元のフックとは別にリモートでも掛ける。
+# フックを通らない操作（--no-verify・commit-tree・フックの書き換え）で作ったコミットも、push の後にここで落ちる。
+# 落ちたらユーザーに報告する（直すのはユーザーの指示があってから）。保護ブランチで必須にするかはユーザーの判断。
+name: law
+on: [push, pull_request]
+jobs:
+  routecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: git config core.hooksPath .githooks
+      - name: routecheck（全作品）
+        run: |
+          set -e
+          for w in works/*/; do
+            [ -f "$w/materials/00_決定台帳.md" ] || continue
+            python3 core/scripts/routecheck.py "$w"
+          done

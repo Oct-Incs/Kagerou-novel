@@ -324,6 +324,33 @@ import subprocess as _sp
 _hp = _sp.run(["git", "-C", str(ROOT), "config", "core.hooksPath"], capture_output=True, text=True).stdout.strip()
 if _hp != ".githooks":
     errs.append("git の pre-commit フックが有効でない：`git config core.hooksPath .githooks` を実行する（CLAUDE.md の禁止）")
+import os as _os
+for _hk in ("pre-commit", "pre-merge-commit"):
+    _f = ROOT / ".githooks" / _hk
+    if not _f.exists() or not _os.access(_f, _os.X_OK):
+        errs.append(f"フック .githooks/{_hk} が無いか、実行権が無い（実行権の無いフックは git が黙って無視する。chmod +x で戻す）")
+# 履歴の検査（K-1）：コミット済みの WORK.md で停止中の間に、推敲稿・設計書・注記つき原文・監査の記録・原文を変えたコミットが無いこと。
+# フックを通らない操作（commit-tree・cherry-pick・フックの書き換え）で作ったコミットも、ここで見つかる
+_wrel = (work / "WORK.md").resolve().relative_to(ROOT.resolve()).as_posix()
+_wdir = _wrel.rsplit("/", 1)[0]
+_cs = _sp.run(["git", "-C", str(ROOT), "log", "--format=%H", "--", _wrel], capture_output=True, text=True).stdout.split()
+_start = None
+for _c in _cs:   # 新しい順に、停止中の版が続く間をさかのぼる
+    _v = _sp.run(["git", "-C", str(ROOT), "show", f"{_c}:{_wrel}"], capture_output=True, text=True).stdout
+    if re.search(r"(?m)^-\s*halted\s*:\s*(true|yes)\b", _v, re.I):
+        _start = _c
+    else:
+        break
+if _start:
+    _bad = _sp.run(["git", "-C", str(ROOT), "log", "--format=%h %s", f"{_start}..HEAD", "--",
+                    *(f"{_wdir}/{x}" for x in ("drafts", "plans", "annotated", "reviews", "source"))],
+                   capture_output=True, text=True).stdout.strip()
+    if _bad:
+        errs.append("停止中に推敲稿・設計書・注記・監査の記録・原文を変えたコミットがある（フックを通らない操作を含む）：" + _bad.replace("\n", "／")[:300])
+_src_bad = _sp.run(["git", "-C", str(ROOT), "log", "--format=%h %s", "--diff-filter=MDR", "--", f"{_wdir}/source"],
+                   capture_output=True, text=True).stdout.strip()
+if _src_bad:
+    errs.append("原文 source/ を変更・削除・改名したコミットがある（原文は不変）：" + _src_bad.replace("\n", "／")[:300])
 # 語彙の正本の食い違い
 if reg.conflicts:
     for c in reg.conflicts:
