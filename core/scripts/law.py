@@ -3,8 +3,9 @@
 
 halted(work)：作品の WORK.md の `- halted:` の行を読む。**読めないときは止まっている扱い**（フェイルクローズ）。
   - `- halted: true  # 理由と解除の条件` … 停止中
-  - `- halted: false # 解除 <決定台帳のID>` … 稼働中。解除の ID は R-・U-・DD- の、決定台帳の「決定」の表の、「〔停止の解除〕」の印を持ち、
-    出典の欄に「ユーザー」と日付がある行に限る。**機械が確かめられるのは形だけ**で、その行がユーザーの明言の記録であることは
+  - `- halted: false # 解除 HL-NNN` … 稼働中。解除の ID は解除専用の HL- の番号で、決定台帳の「決定」の表の、「〔停止の解除〕」の印を持ち、
+    出典の欄に「ユーザー」と今日以前の日付がある行に限る（ほかの決定の番号では解けない）。解除のコミットは WORK.md と決定台帳だけを
+    含む単独のコミットに限る（pre-commit フック）。**機械が確かめられるのは形だけ**で、その行がユーザーの明言の記録であることは
     確かめられない。推敲者が自分で解除の行を書くことは R-004（命じられた作業だけ）・CLAUDE.md の停止の節で禁じる
   - halted の行が二つ以上あるときも止まっている扱い
 stop_if_halted(work, what, audit=False)：停止中なら終了コード1で止める。audit=True（監査・検証の読み出し）だけは通す。
@@ -29,19 +30,31 @@ def halted(work):
     if val in ("true", "yes"):
         return rest.strip(" #") or "（理由なし）"
     if val in ("false", "no"):
-        r = re.search(r"解除\s*((?:R|U|DD)-\d+)\b", rest)
+        r = re.search(r"解除\s*(HL-\d+)\b", rest)
         if not r:
-            return "halted: false に解除の決定 ID（「# 解除 U-123」の形）が無い（止まっている扱い）"
+            return "halted: false に解除専用の決定 ID（「# 解除 HL-001」の形）が無い（止まっている扱い）"
         led = Path(work) / "materials/00_決定台帳.md"
         lt = led.read_text(encoding="utf-8") if led.exists() else ""
         dec = lt[lt.index("## 決定"):lt.index("## 未決")] if "## 決定" in lt and "## 未決" in lt else ""
         row = next((l for l in dec.splitlines() if l.startswith(f"| {r.group(1)} |")), None)
         src = row.split(" | ")[2] if row and row.count(" | ") >= 3 else ""
-        if not row or "〔停止の解除〕" not in row or not re.search(r"20\d\d-\d\d-\d\d", src) or "ユーザー" not in src or re.search(r"推敲者|ユーザーではない|代理|推測", src):
+        import datetime
+        _ds = re.findall(r"20\d\d-\d\d-\d\d", src)
+        _future = any(d > datetime.date.today().isoformat() for d in _ds)
+        if not row or "〔停止の解除〕" not in row or not _ds or _future or "ユーザー" not in src or re.search(r"推敲者|ユーザーではない|代理|推測", src):
             return (f"解除の決定 ID {r.group(1)} が、決定台帳の「決定」の表に「〔停止の解除〕」の印と、出典の欄の「ユーザー」と日付つきで無い"
                     "（ユーザーの明言を登録した行だけが停止を解く。止まっている扱い）")
         return None
     return f"halted の値が読めない：{val}（止まっている扱い）"
+
+
+def phase0(work):
+    """フェーズ0（正本の構築）か：WORK.md に「- phase0: true」の行があり、推敲稿が一つも無い間だけ真。
+    推敲を始めた作品で phase0 の一行を足しても通さない（vocab.py --merge・split_log.py が共通に使う）"""
+    w = Path(work) / "WORK.md"
+    if not w.exists() or not re.search(r"(?m)^-\s*phase0\s*:\s*true\b", w.read_text(encoding="utf-8")):
+        return False
+    return not any((Path(work) / "drafts").glob("ep*.md"))
 
 
 def stop_if_halted(work, what, audit=False):

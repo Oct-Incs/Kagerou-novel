@@ -97,9 +97,8 @@ def main():
     if any((work / "source").glob("ep*.md")):
         sys.exit("source/ に原文がすでにある。原文は不変なので、分割をやり直さない（やり直しはユーザーの指示があるときだけ、別のフォルダへ）")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from law import halted
-    _p0 = (work / "WORK.md").exists() and re.search(r"(?m)^-\s*phase0\s*:\s*true\b", (work / "WORK.md").read_text(encoding="utf-8"))
-    _p0 = _p0 and not any((work / "drafts").glob("ep*.md"))   # vocab.py --merge と同じ：推敲稿が一つも無い間だけ
+    from law import halted, phase0
+    _p0 = phase0(work)   # vocab.py --merge と同じ（law.phase0）：推敲稿が一つも無い間だけ
     if (work / "WORK.md").exists() and halted(work) is not None and not _p0:
         sys.exit("停止中（フェーズ0ではない）。split_log.py は動かさない")
     (work / "source").mkdir(parents=True, exist_ok=True)

@@ -39,6 +39,33 @@ for f in sorted(set(paths)):
     h = halted_any(m.group(1))
     if h is not None:
         bad.append(f"{f}：作品 {m.group(1)} は停止中（{h[:60]}）")
+# 停止の解除（HL-）は単独のコミットに限る：解除の行の追加や halted: false への変更は、WORK.md と決定台帳だけを含むこと。
+# 解除の行の日付は、停止を記した日（HEAD の WORK.md の halted の行の日付）以後であること
+def head_text(f):
+    r = subprocess.run(["git", "show", f"HEAD:{f}"], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else ""
+def idx_text(f):
+    r = subprocess.run(["git", "show", f":{f}"], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else ""
+for slug in sorted({m.group(1) for f in paths for m in [re.match(r"works/([^/]+)/", f)] if m}):
+    wk, lg = f"works/{slug}/WORK.md", f"works/{slug}/materials/00_決定台帳.md"
+    hw, iw = head_text(wk), idx_text(wk)
+    hl_head = set(re.findall(r"(?m)^\| (HL-\d+) \|", head_text(lg)))
+    hl_idx = set(re.findall(r"(?m)^\| (HL-\d+) \|", idx_text(lg)))
+    was_halted = re.search(r"(?m)^-\s*halted\s*:\s*(true|yes)\b", hw, re.I)
+    now_free = re.search(r"(?m)^-\s*halted\s*:\s*(false|no)\b", iw, re.I)
+    if (hl_idx - hl_head) or (was_halted and now_free) or (hl_head - hl_idx):
+        extra = [f for f in set(paths) if f not in (wk, lg)]
+        if extra:
+            bad.append(f"作品 {slug}：停止の解除（HL- の行・halted: false）は、WORK.md と決定台帳だけの単独のコミットにする。ほかに含むもの：{', '.join(sorted(extra))[:200]}")
+        hd = re.findall(r"20\d\d-\d\d-\d\d", was_halted.string[was_halted.start():].splitlines()[0]) if was_halted else []
+        for x in sorted(hl_idx - hl_head):
+            row = next((l for l in idx_text(lg).splitlines() if l.startswith(f"| {x} |")), "")
+            ds = re.findall(r"20\d\d-\d\d-\d\d", row)
+            if hd and not any(d >= max(hd) for d in ds):
+                bad.append(f"{x}：解除の行の日付が、停止の日（{max(hd)}）より前か、無い")
+        if hl_head - hl_idx:
+            bad.append(f"作品 {slug}：解除の行（{', '.join(sorted(hl_head - hl_idx))}）を消したり書き換えたりしない")
 if bad:
     print("[pre-commit] 推敲の法によりコミットしない：\n- " + "\n- ".join(bad))
     sys.exit(1)

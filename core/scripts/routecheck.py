@@ -23,6 +23,7 @@
 未決の「所在」は実在するパスであること。
 検査に落ちた行が一つでもあれば終了コード1。
 """
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -146,8 +147,16 @@ for r in rows:
         if not mk or rel != want:
             errs.append(f"{i}：経路 {route} だが、所在が {want} でない（枝番の話は「設計書:18b」）")
         else:
-            s9 = text[text.index("## 9."):] if "## 9." in text else ""
-            s9 = re.sub(r"\s", "", re.split(r"(?m)^## (?!9\.)", s9)[0]).replace("|", "｜")
+            _m9 = re.search(r"(?m)^## 9\.", text)
+            s9raw = re.split(r"(?m)^## (?!9\.)", text[_m9.start():])[0] if _m9 else ""
+            s9 = re.sub(r"\s", "", s9raw).replace("|", "｜")
+            # §9 の指紋：承認を登録したあとで §9 が書き足され・書き換えられたら、登録をやり直す（新しい回答の登録漏れを防ぐ）
+            _fp = hashlib.sha1(re.sub(r"\s", "", s9raw).encode("utf-8")).hexdigest()[:8]
+            _have = re.search(r"§9指紋:([0-9a-f]{8})", src)
+            if not _have:
+                errs.append(f"{i}：出典に「§9指紋:{_fp}」が無い（設計書 §9 を登録した時点の指紋。§9 が変われば登録をやり直す）")
+            elif _have.group(1) != _fp:
+                errs.append(f"{i}：設計書 §9 が登録の後で変わった（指紋 {_have.group(1)}→{_fp}）。新しい回答を決定台帳に登録し、指紋を改める")
             for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
                 if re.sub(r"\s", "", ph) not in s9:
                     errs.append(f"{i}：設計書 §9 に照合句が無い：「{ph}」（設計書を書き直したときは、承認済みの項目を §9 に残す）")
@@ -178,13 +187,20 @@ for r in rows:
     if n_items > n_ph and not re.search(rf"(?<![A-Z\-]){re.escape(r[0])}(?!\d)", dp_text):
         errs.append(f"{r[0]}：決定が{n_items}項目あるのに照合句が{n_ph}つ（項目ごとの照合句を置くか、設計書:N の行に ID を書く）")
     # 生年の決定は、照合句に年の数字を含むこと（中身を証明する句にする）
-    _era = r"(?:天文|永禄|弘治|享禄|大永|明応|永正|天正|元亀|文亀|天文)[一二三四五六七八九十]+年"
+    _era = r"(?:天文|永禄|弘治|享禄|大永|明応|永正|天正|元亀|文亀)(?:元|[一二三四五六七八九十]+)年"
     if re.search(r"生年は|[0-9]{4}年?[）〉]?\s*生|" + _era + r"[^。、]{0,8}生", r[1]) and not r[1].startswith("〔上書き"):
         ys = set(re.findall(r"(?<![0-9])(1[45][0-9]{2})(?=年?[）〉]?\s*生)", r[1])) | set(re.findall(r"[（〈＝](1[45][0-9]{2})年?[）〉]?\s*生", r[1]))
         es = set(re.findall(_era, r[1]))
         ph = r[4]
         if not (any(y in ph for y in ys) or any(e in ph for e in es)):
             errs.append(f"{r[0]}：生年の決定だが、照合句に決定の年（{'・'.join(sorted(ys | es)) or '年の数字'}）が無い（その年を含む句を置く）")
+    # 年齢の決定（「1560＝18」の早見）は、照合句に早見の一組か生年を含むこと
+    _pairs = set(re.findall(r"(1[45][0-9]{2})＝(?:数え)?([0-9]{1,2})", r[1]))
+    if _pairs and not r[1].startswith("〔上書き"):
+        _ph = re.sub(r"\s|数え", "", r[4])
+        _ys = set(re.findall(r"(1[45][0-9]{2})（?年?）?生", r[1])) | set(re.findall(r"[（〈](1[45][0-9]{2})[）〉]", r[1])) | set(re.findall(_era + r"生", r[1]))
+        if not (any(f"{a}＝{b}" in _ph for a, b in _pairs) or any(y in r[4] for y in _ys) or any(e in r[4] for e in re.findall(_era, r[1]))):
+            errs.append(f"{r[0]}：年齢の決定だが、照合句に早見の一組（例 {sorted(_pairs)[0][0]}＝{sorted(_pairs)[0][1]}）も生年も無い")
 # 年齢・生年の決定の主語と所在のカードが同じ人物であること（短い早見の句が別人のカードに偶然一致して合格するのを防ぐ）
 _alias = {q.stem: q.stem for q in (work / "materials/05_実体/人物").glob("*.md")}
 for _w, _srcs in reg.owners.items():
@@ -205,7 +221,7 @@ for r in rows:
 # 設計書・監査記録で受けた決定（N-23）：ユーザーの回答・指示を記録した見出しは、一つずつ決定台帳に結びつくこと
 #   設計書：「設計書:N」の行があること（§9 の項目ごとの照合句は、その行の検査が見る）
 #   監査記録：見出しの日付と、そのファイル名を出典に持つ行があること（出典に「（記録：reviews/epNNN.md）」と日付）
-_UH = r"(ユーザーの(?:回答|指示|判断|承認)|ユーザー(?:指示|判断|承認)|受けた指示|修正指示)"
+_UH = r"(ユーザーの(?:回答|指示|判断|承認|指摘|決定|要望)|ユーザー(?:指示|判断|承認|指摘|決定)|ユーザーが(?:指示|承認|決め|判断)|受けた指示|修正指示)"
 dp_routes = {r[5] for r in rows if len(r) > 5}
 for d in ("plans", "reviews"):
     for f in sorted((work / d).glob("ep*.md")):
@@ -220,7 +236,10 @@ for d in ("plans", "reviews"):
             continue
         for h in heads:
             dt = re.search(r"20\d\d-\d\d-\d\d", h)
-            ok_h = any(f"{d}/{f.name}" in r[2] and (not dt or dt.group(0) in r[2]) for r in rows if len(r) > 3)
+            if not dt:
+                errs.append(f"{d}/{f.name}：見出し「{h.strip('# ')[:40]}」に日付（2026-12-01 の形）が無い（どの決定の記録か結べない）")
+                continue
+            ok_h = any(f"{d}/{f.name}" in r[2] and dt.group(0) in r[2] for r in rows if len(r) > 3)
             if not ok_h:
                 errs.append(f"{d}/{f.name}：見出し「{h.strip('# ')[:40]}」のユーザーの指示が、決定台帳のどの行の出典（記録：{d}/{f.name} と日付）にも無い（受けた決定の登録漏れ）")
 # 設計書・監査記録の「受けた決定」の欄に書いた ID は、決定台帳の「決定」の表にあること
@@ -228,7 +247,7 @@ _all_ids = {r[0] for r in rows}
 for d in ("plans", "reviews"):
     for f in sorted((work / d).glob("ep*.md")):
         for line in re.findall(r"受けた決定[^\n：]*：((?:[^\n]*\n?)(?:[ \t]*[-・*][^\n]*\n?)*)", f.read_text(encoding="utf-8")):
-            for x in re.findall(r"\b((?:R|U|DD|DP|CS|CN|PL)-\d+)\b", line):
+            for x in re.findall(r"(?<![A-Za-z])([A-Z]{1,3}-\d+)\b", line):
                 if x not in _all_ids:
                     errs.append(f"{d}/{f.name}：「受けた決定」の {x} が決定台帳に無い")
 # 相談の承認の漏れ：consultations の「状態: 承認」の C-番号は、台帳のどこかの行の出典に現れること
