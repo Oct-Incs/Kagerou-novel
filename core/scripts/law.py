@@ -114,29 +114,48 @@ def review_gate(work, key):
     if not p.exists():
         return f"監査の記録 reviews/ep{key}.md が無い"
     t = p.read_text(encoding="utf-8")
-    if not re.search(r"(?m)^result:\s*pass\b", t):
-        return f"reviews/ep{key}.md の result が pass でない"
+    fm = re.match(r"\A---\n(.*?)\n---\n", t, flags=re.S)
+    if not fm or not re.search(r"(?m)^result:\s*pass\b", fm.group(1)):
+        return f"reviews/ep{key}.md の前付けの result が pass でない"
+    # review_mode が plan の作品では、設計書がユーザーの承認を経ていること（設計書に「ユーザーの回答」の見出し）
+    wk = (work / "WORK.md").read_text(encoding="utf-8") if (work / "WORK.md").exists() else ""
+    if re.search(r"(?m)^-\s*review_mode:\s*plan\b", wk):
+        pl = work / f"plans/ep{key}.md"
+        if not pl.exists() or not re.search(r"(?m)^#+[^\n]*ユーザーの回答", pl.read_text(encoding="utf-8")):
+            return f"設計書 plans/ep{key}.md にユーザーの承認（「ユーザーの回答」の見出し）が無い（review_mode: plan）"
     mh = re.search(r"(?m)^## 1-3\. 原文との対応.*$", t)
     if not mh:
         return f"reviews/ep{key}.md に見出し「## 1-3. 原文との対応」が無い（core/templates/review.md）"
     sec = re.split(r"(?m)^## ", t[mh.end():])[0]
     rows = [l for l in sec.splitlines() if l.startswith("|") and not l.startswith("|---") and "原文の場面" not in l]
     src = work / f"source/ep{key}.md"
-    n_para = len(source_paras(src.read_text(encoding="utf-8"))) if src.exists() else 0
+    paras = source_paras(src.read_text(encoding="utf-8")) if src.exists() else []
+    n_para = len(paras)
+    draft_flat = re.sub(r"\s", "", re.sub(r"\A---\n.*?\n---\n", "", d.read_text(encoding="utf-8"), flags=re.S))
     covered = set()
     for l in rows:
         c = [x.strip() for x in l.strip("|").split("|")]
         if len(c) < 4 or c[2] not in ("残した", "直した", "削った", "加筆した"):
             return f"「原文との対応」の行の扱いが読めない：{l[:60]}"
-        if c[2] in ("削った", "加筆した") and not c[3]:
-            return f"「原文との対応」で、{c[2]}の根拠が空：{l[:60]}"
+        if c[2] in ("削った", "加筆した") and not re.search(r"設計書|§\d|06|注記|段\d|[A-Z]{1,2}-\d+|C-\d+", c[3]):
+            return f"「原文との対応」で、{c[2]}の根拠が設計書の節・06 の行・注記・決定の ID を指していない：{l[:60]}"
         if c[2] == "加筆した" and not re.search(r"段\d", c[0]):
             continue   # 原文に無い加筆の場面は、段の番号なしでよい（根拠は必須）
         segs = re.findall(r"段\s*(\d+)(?:\s*[〜~～\-]\s*(?:段)?\s*(\d+))?", c[0])
         if not segs:
             return f"「原文との対応」の原文の場面に〔段N〕の番号が無い：{l[:60]}（注記つき原文の段の番号で書く）"
+        rng = set()
         for a, b in segs:
-            covered |= set(range(int(a), int(b or a) + 1))
+            rng |= set(range(int(a), int(b or a) + 1))
+        if rng and max(rng) > n_para:
+            return f"「原文との対応」の段の番号が原文の段の数（{n_para}）を超える：{l[:60]}"
+        if c[2] == "残した":
+            # 「残した」と書いた段は、推敲稿にその段の言葉（8字の連なり）が一つ以上ある（定義の確かめ。目安の数字は P-013）
+            for k in sorted(rng):
+                pf = re.sub(r"\s", "", re.sub(r"[〔（(][^〕）)]*[〕）)]", "", paras[k - 1]))
+                if len(pf) >= 8 and not any(pf[j:j + 8] in draft_flat for j in range(len(pf) - 7)):
+                    return f"「原文との対応」で段{k}を「残した」とするが、推敲稿にその段の言葉が無い"
+        covered |= rng
     missing = sorted(set(range(1, n_para + 1)) - covered)
     if missing:
         shown = "・".join(str(x) for x in missing[:15]) + ("…" if len(missing) > 15 else "")

@@ -288,14 +288,17 @@ def main():
         u, bad, cond, sec, ctx = reg.check(_txt, ep)
         print(f"## {f}（語彙の照合{'・設計書' if a.plan else ''}）")
         if a.plan:
+            # 「」の中は本文に入る台詞・語：未登録と秘匿は ERROR。「」の外（設計の説明）は INFO
             quoted = "\n".join(re.findall(r"「([^」\n]*)」", _txt))
-            uq = reg.check(quoted, ep)[0] if quoted else {}
-            meta = {w: c for w, c in u.items() if w not in uq}
+            _q = reg.check(quoted, ep) if quoted else (Counter(), Counter(), Counter(), Counter(), {})
+            uq, secq = _q[0], _q[3]
+            meta = [w for w in u if w not in uq]
             if meta:
-                print(f"- [INFO] 設計の説明の未登録の語 {len(meta)}種（本文に入れる前に登録する）：" + "、".join(list(meta)[:30]))
-            if sec:
-                print(f"- [INFO] 秘匿の語（設計書の指示では可。本文に出さない）：" + "、".join(sec))
-            u, sec = uq, {}
+                print(f"- [INFO] 設計の説明の未登録の語 {len(meta)}種（本文に入れる前に登録する）：" + "、".join(meta[:30]))
+            sec_meta = [w for w in sec if w not in secq]
+            if sec_meta:
+                print(f"- [INFO] 「」の外の秘匿の語（設計の指示では可。本文に出さない）：" + "、".join(sec_meta))
+            u, sec = uq, secq
         for w, c in bad.most_common():
             v = reg.terms[w]
             print(f"- [ERROR] 不可「{w}」{c}回：{v[1]}（{v[3]}）")
