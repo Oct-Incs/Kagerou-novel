@@ -22,7 +22,7 @@
 
 ## 推敲の法（core/WORKFLOW.md §0）
 1. **決定は決定台帳に登録し、正本と経路に載せる**（`materials/00_決定台帳.md`、`core/scripts/routecheck.py`）
-2. **正本は一つ**：作品の事実と判断基準は `works/<slug>/materials/`（00 決定台帳／01 根幹／02 作法／03 世界／04 秘匿／05 実体／06 話別補正）だけ。例外は master-plan の計画の表・ledger の未回収・設計書 §9 の承認済みの決定で、pack.py が経路に入れる（WORKFLOW §0 原則2）。汎用部 `core/` に作品の決定を書かない
+2. **正本は一つ**：作品の事実と判断基準は `works/<slug>/materials/`（00 決定台帳／01 根幹／02 作法／03 世界／04 秘匿／05 実体／06 話別補正）だけ。例外は master-plan の計画の表・ledger の未回収・設計書 §9 の承認済みの決定で、pack.py が経路に入れる（WORKFLOW §0 原則2）。汎用部 `core/` に作品の決定を書かない（core に置けるのは、どの作品にも同じにかかる工程の決定だけ）
 3. **原文は注記つき原文にして推敲する**：`core/scripts/annotate.py`（機械）と `core/agents/注記.md`（独立）で、正本との食い違いに注記を付けた `annotated/epNNN.md` を土台にする
 4. **読み込みはコードが決める**：`python3 core/scripts/pack.py works/<slug> epNNN`
 5. **登録された語だけを通す**（`core/scripts/vocab.py`）
@@ -65,9 +65,11 @@ python3 core/scripts/new_work.py <slug>
 - 読み込みの補助に独立エージェントを使ってよい（2026-11-13）
 
 ## 禁止
-- （機械の守り）`git config core.hooksPath .githooks` を、クローンのたびに一度実行する。停止中の作品の drafts/・plans/ と、原文 source/ の変更はコミットできない。`git commit --no-verify` や `git -c core.hooksPath=… commit` でフックを飛ばさない（飛ばす必要があればユーザーに報告して指示を待つ）
+- （機械の守り）`git config core.hooksPath .githooks` を、クローンのたびに一度実行する。停止中の作品の drafts/・plans/ と、原文 source/ の変更はコミットできない。フックの働きを変える・迂回する操作を一切しない：`--no-verify`、`-c core.hooksPath=…`、`git commit-tree`・`update-ref` などの配管コマンドでのコミット、フック・`core/scripts/law.py` の一時的な書き換え、フックの実行権の変更、cherry-pick・rebase・merge で停止中の変更を持ち込むこと（必要があればユーザーに報告して指示を待つ）。routecheck と GitHub Actions（`.github/workflows/law.yml`）が履歴で見つける
 - 停止の解除の行（決定台帳の HL- の行、〔停止の解除〕）を推敲者が自分で書かない。ユーザーが「根本原因の判明・対処完了」を明言したときだけ、その言葉を登録する（機械は形しか確かめられない）
 - `works/*/source/` の編集（原文は不変）
 - 相談ゲートの事項を承認前に推敲稿へ書くこと
 - 明示の指示なしに推敲稿・設計書・Notion の本文を変えること
+- Notion の本文を MCP のツールなど `notion_publish.py` 以外の手段で書くときも、先に `python3 core/scripts/notion_publish.py --check works/<slug> epNNN` を通す（関門の迂回の禁止）
+- 停止中に、推敲のために annotated/・reviews/・materials/ を書くこと（フックは annotated/・reviews/ を拒むが、materials は正本の構築のために開けてある）
 - push は作業の区切りごとに行ってよい（2026-11-13 ユーザー承認）。コミットの作成者は環境の既定（Claude）のままにする

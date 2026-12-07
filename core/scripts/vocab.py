@@ -199,6 +199,15 @@ class Registry:
                     bad[p] += 1
                 elif v and v[0] == "条件":
                     cond[p] += 1
+        # 片仮名の語（2字以上）も登録された語だけを通す（時代に合わない外来語を防ぐ。I-4）
+        for m in re.finditer(r"[ァ-ヺ][ァ-ヺー]+", body):
+            w = m.group(0)
+            if w not in self.terms:
+                unreg[w] += 1
+                if len(ctx[w]) < 2:
+                    ctx[w].append(body[max(0, m.start() - 12): m.end() + 12].replace("\n", " "))
+            elif self.terms[w][0] == "不可":
+                bad[w] += 1
         # 不可・秘匿の語は、連なりの途中に埋もれていても拾う
         flat = re.sub(r"\s", "", body)
         for w, v in self.terms.items():
@@ -286,8 +295,8 @@ def main():
         u, bad, cond, sec, ctx = reg.check(_txt, ep)
         print(f"## {f}（語彙の照合{'・設計書' if a.plan else ''}）")
         if a.plan:
-            # 「」の中は本文に入る台詞・語：未登録と秘匿は ERROR。「」の外（設計の説明）は INFO
-            quoted = "\n".join(re.findall(r"「([^」\n]*)」", _txt))
+            # 「」『』の中は本文に入る台詞・語・書名：未登録と秘匿は ERROR。その外（設計の説明）は INFO
+            quoted = "\n".join(re.findall(r"「([^」\n]*)」|『([^』\n]*)』", _txt) and [x or y for x, y in re.findall(r"「([^」\n]*)」|『([^』\n]*)』", _txt)])
             _q = reg.check(quoted, ep) if quoted else (Counter(), Counter(), Counter(), Counter(), {})
             uq, secq = _q[0], _q[3]
             meta = [w for w in u if w not in uq]

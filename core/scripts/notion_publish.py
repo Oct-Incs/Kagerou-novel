@@ -3,6 +3,7 @@
 
 使い方:
   python3 core/scripts/notion_publish.py works/<slug> epNNN <公開番号> <題名>
+  python3 core/scripts/notion_publish.py --check works/<slug> epNNN   # 関門だけ（Notion を別の手段で書く前にも必ず通す）
 環境変数 NOTION_TOKEN が要る。本文は前付け・見出しを除き、空行区切りの段落ごとに paragraph ブロックにする（ルビ記法はそのまま）。
 作成したページの URL を出力する。掲載後は notion_diff.py で一致を確かめる。
 """
@@ -18,11 +19,19 @@ def api(method, url, body=None):
                  "Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(r, timeout=60))
 
-work, ep, num, title = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+_check = len(sys.argv) > 1 and sys.argv[1] == "--check"
+if _check:
+    sys.argv.pop(1)
+work, ep = sys.argv[1], sys.argv[2]
 stop_if_halted(work, "notion_publish.py（Notion への掲載）")
 _g = review_gate(work, parse_ep(ep)[2])
 if _g:
     sys.exit(f"[掲載] 監査の記録が足りない：{_g}")
+if _check:
+    # 関門だけを確かめる（Notion へは書かない）。Notion の本文を MCP のツールなど別の手段で書く前にも、必ずこれを通す（M-7）
+    print("[掲載の関門] 通過（停止中でない・推敲稿の lint ERROR 0・監査の記録が揃っている）")
+    sys.exit(0)
+num, title = int(sys.argv[3]), sys.argv[4]
 _m = re.search(r"^- notion_db:\s*([0-9a-f-]{32,36})", open(f"{work}/WORK.md", encoding="utf-8").read(), flags=re.M)
 if not _m:
     sys.exit("WORK.md に「- notion_db: <database id>」が無い")

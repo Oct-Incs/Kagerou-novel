@@ -6,7 +6,7 @@
   python3 core/scripts/notion_diff.py works/<slug> --all   （PROGRESS.md の掲載済み全話）
 環境変数 NOTION_TOKEN が必要。差分は「- drafts / + Notion」の段落単位で出る。
 出た差分のうち、ユーザーの手直しは drafts に取り込み、06 話別補正に「ユーザーの手直し・保持」として記録する（WORK.md）。
-推敲者が見つけた誤りの修正は、ユーザーの指示があるまで報告と修正案にとどめる（WORKFLOW 原則7、決定台帳 P-011）。
+推敲者が見つけた誤りの修正は、ユーザーの指示があるまで報告と修正案にとどめる（WORKFLOW 原則7。作品の決定台帳の未決で扱いが決まるまで）。
 """
 import difflib, json, os, re, sys, urllib.request
 

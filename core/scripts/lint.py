@@ -38,6 +38,8 @@ def merge(a, b):
             continue
         if isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = {**out[k], **v}
+        elif isinstance(v, list) and v and all(isinstance(x, (int, float)) for x in v):
+            out[k] = v   # 数の組（length など）は連結せずに置き換える（M-1）
         elif isinstance(v, list) and isinstance(out.get(k), list):
             out[k] = list(dict.fromkeys(out[k] + v))
         else:
@@ -68,6 +70,11 @@ def main():
         wl = Path(a.work) / "lint.json"
         if wl.exists():
             cfg = merge(cfg, json.loads(wl.read_text(encoding="utf-8")))
+        # 作品の WORK.md の target_chars（運用設定）を、本文字数の範囲として使う（M-1）
+        wk = Path(a.work) / "WORK.md"
+        mt = re.search(r"(?m)^-\s*target_chars:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]", wk.read_text(encoding="utf-8")) if wk.exists() else None
+        if mt:
+            cfg["length"] = [int(mt.group(1)), int(mt.group(2))]
 
     failed = False
     if a.plan:
@@ -75,21 +82,24 @@ def main():
             sys.exit("--plan には --work が要る")
         import tempfile
         for f in a.files:
-            # §9（相談事項とユーザーの回答）は承認の記録（履歴）なので照合しない。語は後の決定と登録簿が優先し、
-            # pack.py がそう明記して渡す。§9 以外が推敲の指示で、ここは ERROR 0 でなければ pack が推敲に進ませない
+            # §9 のうち、承認の記録（「### ユーザーの回答」「### あわせて受けた指示」など、ユーザーの言葉の記録の小見出しの塊）だけは
+            # 照合しない（履歴。語は後の決定と登録簿が優先し、pack.py がそう明記して渡す）。§9 のほかの小見出し（加筆の指示など）と、
+            # §9 の頭の相談事項の本文は照合する（除外を広く取ると、そこに推敲の指示を書いて通せる。I-4）
             src_t = Path(f).read_text(encoding="utf-8")
             _m9 = re.search(r"(?m)^## 9\.", src_t)
             if _m9:
-                head9, rest9 = src_t[:_m9.start()], src_t[_m9.end():]
-                after9 = re.split(r"(?m)^(?=## (?!9\.))", rest9, maxsplit=1)
-                src_t = head9 + (after9[1] if len(after9) > 1 else "")
-            # 補正の記録の行は「→」の左（原文の言い方）だけを除き、右（正）は照合する。
-            # ただし左が原文の引用（「…」で終わる・「原文」を含む）でない「→」（流れを表す矢印）は除かない
+                _e9 = re.search(r"(?m)^## (?!9\.)", src_t[_m9.end():])
+                s9 = src_t[_m9.start(): _m9.end() + _e9.start()] if _e9 else src_t[_m9.start():]
+                kept = re.sub(r"(?ms)^### [^\n]*(?:ユーザー|受けた指示)[^\n]*\n.*?(?=^#{2,3} |\Z)", "", s9)
+                src_t = src_t.replace(s9, kept, 1)
+            # 補正の記録の行（「原文の語」→「正の語」）は、「→」の右にも「」がある置き換えのときだけ、左の「」（直す前の語）を除く。
+            # 右に「」の無い「→」（「甲板に出ろ」→ 台詞として入れる、のような指示）では左も照合する（I-4）
             def _cut(l):
-                # 「→」の左の「…」（原文の言い方の引用）だけを除く。左のそれ以外の語と、右は照合する
                 if "→" not in l:
                     return l
                 left, right = l.split("→", 1)
+                if not re.search(r"[「『]", right.split("→", 1)[0]):
+                    return left + " " + _cut(right)
                 return re.sub(r"[「『][^」』]*[」』]", " ", left) + " " + _cut(right)
             lines = [_cut(l) for l in src_t.splitlines()]
             tmp = Path(tempfile.mkstemp(suffix=".md")[1]); tmp.write_text("\n".join(lines), encoding="utf-8")
@@ -156,7 +166,7 @@ def main():
                 grams = {st[i:i + 8] for i in range(len(st) - 8)}
                 tot = max(1, len(flat) - 8)
                 kept = sum(1 for i in range(tot) if flat[i:i + 8] in grams)
-                infos.append(f"原文の言葉の残存率 {kept / tot:.0%}（推敲稿の8字の連なりのうち原文にあるもの。目安は未決 P-013）")
+                infos.append(f"原文の言葉の残存率 {kept / tot:.0%}（推敲稿の8字の連なりのうち原文にあるもの。目安は作品の決定台帳の未決または決定）")
 
         dialogue = re.findall(r"「[^」]*」", body)
         ratio = sum(len(d) for d in dialogue) / max(1, len(flat))

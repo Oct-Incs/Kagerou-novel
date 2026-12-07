@@ -9,7 +9,7 @@
 - 想定媒体:
 
 ## 運用設定
-- halted: true   # フェーズ0の承認まで推敲の工程に入らない。解除はユーザーの承認を決定台帳に登録し「- halted: false  # 解除 <ID>」にする（core/scripts/law.py）
+- halted: true   # フェーズ0の承認まで推敲の工程に入らない。解除はユーザーの承認を決定台帳の解除専用の行（HL-NNN、決定の欄に〔停止の解除〕、出典にユーザーの言葉と日付）に登録し、WORK.md と台帳だけの単独のコミットで「- halted: false  # 解除 HL-NNN」にする（core/scripts/law.py・.githooks/pre-commit）
 - phase0: true   # フェーズ0（正本の構築）の間だけ、停止中でも vocab.py --merge で語彙を登録できる。フェーズ0の承認で false にする
 - target_chars: [10000, 15000]
 - review_mode: plan    # plan＝毎話、設計書の段階で停止して確認 / auto＝相談事項がなければ推敲稿まで進める（切り替えはユーザーの指示があったときだけ）

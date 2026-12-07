@@ -89,6 +89,8 @@ for r in rows:
     if loc.strip("` ").endswith("00_決定台帳.md"):
         errs.append(f"{i}：所在が決定台帳そのもの（自己参照）。決定の中身を書いた正本のファイルを所在にする")
         continue
+    if loc.strip("` ").startswith("core/") and not (route in ("開始",) or route.startswith("工程:")):
+        errs.append(f"{i}：所在が汎用部 core/ だが、経路が「開始」「工程:…」でない（core/ には工程の決定だけを置く。作品の決定は materials へ）")
     if loc.strip("` ").startswith("core/standards/"):
         errs.append(f"{i}：所在が汎用部 core/standards（別の作品と共有する）。作品の決定は作品の正本 materials/ に書く")
         continue
@@ -101,6 +103,11 @@ for r in rows:
     for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
         if len(re.sub(r"\s", "", ph)) < 6:
             errs.append(f"{i}：照合句が短すぎる（6字以上。偶然の一致を防ぐ）：「{ph}」")
+        # 中身の無い句（日付・出典の断片、記号と数字だけ）は照合句にならない（I-1）
+        _phn = re.sub(r"\s", "", ph)
+        _phn = re.sub(r"20\d\d-\d\d(?:-\d\d)?", "", _phn)
+        if not (re.search(r"[一-龥ぁ-んァ-ヶ々]{2}", _phn) or re.search(r"1[45]\d\d＝\d", _phn) or re.search(r"[A-Za-z_]{4}", _phn)):
+            errs.append(f"{i}：照合句に中身が無い（日付・出典の断片や、記号と数字だけ）：「{ph}」")
         if re.sub(r"\s", "", ph) not in flat:
             errs.append(f"{i}：照合句が所在に無い：「{ph}」（{loc}）")
     rel = loc.strip("` ")
@@ -150,13 +157,14 @@ for r in rows:
             _m9 = re.search(r"(?m)^## 9\.", text)
             s9raw = re.split(r"(?m)^## (?!9\.)", text[_m9.start():])[0] if _m9 else ""
             s9 = re.sub(r"\s", "", s9raw).replace("|", "｜")
-            # §9 の指紋：承認を登録したあとで §9 が書き足され・書き換えられたら、登録をやり直す（新しい回答の登録漏れを防ぐ）
-            _fp = hashlib.sha1(re.sub(r"\s", "", s9raw).encode("utf-8")).hexdigest()[:8]
-            _have = re.search(r"§9指紋:([0-9a-f]{8})", src)
+            # 設計書の指紋（全文）：承認を登録したあとで設計書が書き足され・書き換えられたら（§9 の外の回答・§1〜8 の推敲の指示を含む）、
+            # 登録をやり直す（新しい回答の登録漏れ・承認の後の無断の設計変更を防ぐ。I-2）
+            _fp = hashlib.sha1(re.sub(r"\s", "", text).encode("utf-8")).hexdigest()[:8]
+            _have = re.search(r"設計書指紋:([0-9a-f]{8})", src)
             if not _have:
-                errs.append(f"{i}：出典に「§9指紋:{_fp}」が無い（設計書 §9 を登録した時点の指紋。§9 が変われば登録をやり直す）")
+                errs.append(f"{i}：出典に「設計書指紋:{_fp}」が無い（承認を登録した時点の設計書全文の指紋。設計書が変われば登録をやり直す）")
             elif _have.group(1) != _fp:
-                errs.append(f"{i}：設計書 §9 が登録の後で変わった（指紋 {_have.group(1)}→{_fp}）。新しい回答を決定台帳に登録し、指紋を改める")
+                errs.append(f"{i}：設計書が承認の登録の後で変わった（指紋 {_have.group(1)}→{_fp}）。変わった中身にユーザーの承認を得て決定台帳に登録し、指紋を改める")
             for ph in [x.strip() for x in phrases.split("／") if x.strip()]:
                 if re.sub(r"\s", "", ph) not in s9:
                     errs.append(f"{i}：設計書 §9 に照合句が無い：「{ph}」（設計書を書き直したときは、承認済みの項目を §9 に残す）")
@@ -164,7 +172,9 @@ for r in rows:
         if not (rel == "bible/master-plan.md" or on_always(rel, text, [x.strip() for x in phrases.split("／") if x.strip()])):
             errs.append(f"{i}：経路「設計」だが、{rel} は設計の工程で入らない")
     elif route == "完了":
-        pass
+        # 経路「完了」は、内容の無い手順の決定だけ（I-3）。話にかかる決定は 06 の行（話:N）へ。手順なら決定の頭に「〔手順〕」
+        if re.search(r"第[0-9０-９]+(?:[・、][0-9０-９]+)*話", what) and "〔手順〕" not in what:
+            errs.append(f"{i}：経路「完了」だが、決定が話にかかる（第N話）。内容の決定は 06 の行（経路 話:N）へ移す。手順の決定なら頭に「〔手順〕」")
     elif route == "工程:vocab":
         # 語彙の登録簿：lint.py（--plan を含む）・annotate.py が毎回照合する
         if not rel.startswith(("materials/語彙/", "materials/03_世界/", "materials/04_秘匿.md", "materials/05_実体/")):
@@ -216,6 +226,9 @@ for r in rows:
     if not re.search(r"生年|早見|[0-9]{4}）?\s*生|年生", d):
         continue
     subj = next((_alias[x] for x in _names if d.startswith(x)), None)
+    if subj is None:   # 文頭が人名でないとき（「年齢の早見：○○」など）は、文中で最初に出る人名を主語とする（I-1）
+        _hits = [(d.find(x), -len(x), x) for x in _names if x in d]
+        subj = _alias[min(_hits)[2]] if _hits else None
     if subj and r[3].startswith("materials/05_実体/人物/") and Path(r[3]).stem != subj:
         errs.append(f"{r[0]}：決定の主語は{subj}だが、所在は{Path(r[3]).stem}のカード（年齢の句が別人に一致していないか。本人のカードを所在にする）")
 # 設計書・監査記録で受けた決定（N-23）：ユーザーの回答・指示を記録した見出しは、一つずつ決定台帳に結びつくこと
@@ -227,6 +240,7 @@ for d in ("plans", "reviews"):
     for f in sorted((work / d).glob("ep*.md")):
         ft = f.read_text(encoding="utf-8")
         heads = [x.group(0) for x in re.finditer(r"(?m)^#+[^\n]*" + _UH + r"[^\n]*$", ft)] + re.findall(r"\*\*ユーザーの回答[^\n]*", ft)
+        heads += [x.group(0) for x in re.finditer(r"(?m)^#+[^\n]*(?:ユーザー|作者)[^\n]*$", ft) if x.group(0) not in heads]
         if not heads:
             continue
         if d == "plans":
@@ -239,9 +253,25 @@ for d in ("plans", "reviews"):
             if not dt:
                 errs.append(f"{d}/{f.name}：見出し「{h.strip('# ')[:40]}」に日付（2026-12-01 の形）が無い（どの決定の記録か結べない）")
                 continue
-            ok_h = any(f"{d}/{f.name}" in r[2] and dt.group(0) in r[2] for r in rows if len(r) > 3)
+            _n_h = sum(1 for hh in heads if dt.group(0) in hh)
+            _n_r = sum(1 for r in rows if len(r) > 3 and f"{d}/{f.name}" in r[2] and dt.group(0) in r[2])
+            ok_h = _n_r >= _n_h   # 同じ日付の見出しが二つあれば、その日付の行も二つ以上（同じ日の新しい指示の登録漏れを防ぐ）
             if not ok_h:
                 errs.append(f"{d}/{f.name}：見出し「{h.strip('# ')[:40]}」のユーザーの指示が、決定台帳のどの行の出典（記録：{d}/{f.name} と日付）にも無い（受けた決定の登録漏れ）")
+# 正本（materials）の中の「（日付 ユーザー指示／決定／承認）」の印は、決定台帳の行に結びつくこと（I-2）：
+#   その日付を出典に持ち、所在がそのファイルか、決定の文・照合句がその行と4字の連なりを共有する行があること
+_mk = re.compile(r"(20\d\d-\d\d-\d\d)[\s　]?ユーザー(?:の)?(?:指示|決定|承認|回答|判断)|ユーザー(?:の)?(?:指示|決定|承認|回答|判断)[\s　：:、]?(20\d\d-\d\d-\d\d)")
+for _f in sorted((work / "materials").rglob("*.md")):
+    if _f.name == "00_決定台帳.md":
+        continue
+    _rel = _f.relative_to(work).as_posix()
+    for _ln in _f.read_text(encoding="utf-8").splitlines():
+        for _m in _mk.finditer(_ln):
+            _d = _m.group(1) or _m.group(2)
+            _body = re.sub(r"\s", "", re.sub(r"[（(][^）)]*20\d\d-\d\d-\d\d[^）)]*[）)]", "", _ln))
+            _grams = {_body[j:j + 4] for j in range(len(_body) - 3) if re.search(r"[一-龥ぁ-んァ-ヶ]{3}|1[45]\d\d", _body[j:j + 4])}
+            if not any(len(r) > 4 and _d in r[2] and (r[3].split()[0] == _rel or any(g in re.sub(r"\s", "", r[1] + r[4]) for g in _grams)) for r in rows):
+                errs.append(f"{_rel}：「{_ln.strip()[:50]}」のユーザーの{_d}の決定が、決定台帳のどの行にも結ばれていない（日付を出典に持ち、所在かことばが一致する行を足す）")
 # 設計書・監査記録の「受けた決定」の欄に書いた ID は、決定台帳の「決定」の表にあること
 _all_ids = {r[0] for r in rows}
 for d in ("plans", "reviews"):

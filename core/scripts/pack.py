@@ -132,7 +132,12 @@ def main():
         if not a.audit:
             sys.exit(msg)
         warns.append(msg)
-    if a.purpose != "plan" and not plan:
+    if a.purpose in ("draft", "review") and not plan:
+        msg = f"[pack] 設計書 plans/{ep}.md が無い。設計（Step2）と承認を経ずに推敲・校閲へ進まない（M-2）"
+        if not a.audit:
+            sys.exit(msg)
+        warns.append(msg)
+    elif a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
     if a.purpose in ("draft", "review") and plan:
         # 設計書の推敲の指示（§9 の承認の記録を除く）に、登録簿で不可・未登録の語が残っていれば推敲に進ませない
@@ -236,7 +241,7 @@ def main():
                      else "**この設計書は lint --plan を通っていない**（設計の段で書き直す途中、または監査の読み出し）。不可の語・古い語を推敲稿へ持ち込まない")
         out.append(f"<!-- plans/{ep}.md（設計書の全文。§9 の承認済みの決定は決定台帳の経路「設計書:{n}」） -->\n"
                    "> **§9 は承認の記録（履歴）**。中身は承認されたとおり守るが、**語は後の決定と正本の登録簿が優先**する"
-                   "（例：DD-003 の羽織→胴服・網元→浦の長）。後の回答で撤回・変更された項目は、後の回答に従う。"
+                   "（例：後の決定で上書きされた古い語）。後の回答で撤回・変更された項目は、後の回答に従う。"
                    + lint_note + "\n\n" + plan)
     if annotated:
         out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + annotated)
