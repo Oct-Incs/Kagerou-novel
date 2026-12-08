@@ -212,7 +212,13 @@ class Registry:
         flat = re.sub(r"\s", "", body)
         for w, v in self.terms.items():
             if v[0] == "不可" and w not in bad and flat.count(w):
-                bad[w] += flat.count(w)
+                # 不可の語を含む、より長い登録語（不可でないもの。例：条件の「陣羽織」の中の「羽織」）の中の出現は数えない
+                masked = flat
+                for lw, lv in self.terms.items():
+                    if len(lw) > len(w) and w in lw and lv[0] != "不可":
+                        masked = masked.replace(lw, "＿" * len(lw))
+                if masked.count(w):
+                    bad[w] += masked.count(w)
         if ep is not None:
             for w, (open_ep, why) in self.secret.items():
                 if ep < open_ep and flat.count(w):
