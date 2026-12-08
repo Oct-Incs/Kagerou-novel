@@ -158,16 +158,24 @@ def main():
         if rep:
             warns.append("反復フレーズ: " + "、".join(f"「{g}」×{c}" for g, c in rep[:10]))
 
-        # 原文の言葉の残存率（推敲であって執筆でないことを見る手がかり。判定はしない。校閲が場面ごとに見る）
+        # 原文の言葉の残存率（原文の8字の連なりのうち推敲稿に残るもの。推敲の主な役割は誤りを直すことと加筆で、執筆ではない）
         if a.work and not a.source:
             mm = re.search(r"ep(\d{3}[a-z]?)", Path(f).stem)
-            sp = Path(a.work) / f"source/ep{mm.group(1)}.md" if mm else None
-            if sp and sp.exists():
-                st = re.sub(r"\s", "", body_of(sp.read_text(encoding="utf-8"), True))
-                grams = {st[i:i + 8] for i in range(len(st) - 8)}
-                tot = max(1, len(flat) - 8)
-                kept = sum(1 for i in range(tot) if flat[i:i + 8] in grams)
-                infos.append(f"原文の言葉の残存率 {kept / tot:.0%}（推敲稿の8字の連なりのうち原文にあるもの。目安は作品の決定台帳の未決または決定）")
+            if mm and Path(f).resolve() == (Path(a.work) / f"drafts/ep{mm.group(1)}.md").resolve():
+                sys.path.insert(0, str(Path(__file__).resolve().parent))
+                from law import retention, retention_rule, written_eps
+                r = retention(a.work, mm.group(1))
+                mn, ex = retention_rule(a.work)
+                if r is None and mm.group(1) in written_eps(a.work):
+                    infos.append("執筆の話（原文の無い挿入話）：残存率は見ない。別の承認の段を通る")
+                elif r is not None:
+                    infos.append(f"原文の言葉の残存率 {r:.0%}（原文の8字の連なりのうち推敲稿に残るもの）")
+                    if mn is not None and r < mn:
+                        if mm.group(1) in ex:
+                            infos.append(f"残存率は目安 {mn:.0%} を下回るが、WORK.md の retention_exempt の話")
+                        else:
+                            warns.append(f"原文の言葉の残存率 {r:.0%} が目安 {mn:.0%}（WORK.md の retention_min）を下回る。"
+                                         "原文を残して直す。例外はユーザーの承認を設計書 §9 に記録する")
 
         dialogue = re.findall(r"「[^」]*」", body)
         ratio = sum(len(d) for d in dialogue) / max(1, len(flat))

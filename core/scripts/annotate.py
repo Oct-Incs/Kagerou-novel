@@ -16,13 +16,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vocab import RUN, Registry, strip_ruby  # noqa: E402
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from law import stop_if_halted, parse_ep, need_source, fingerprint  # noqa: E402
+from law import stop_if_halted, parse_ep, need_source, fingerprint, written_eps  # noqa: E402
 
 work = Path(sys.argv[1])
 stop_if_halted(work, "annotate.py（注記つき原文）")
 n, _suf, _key = parse_ep(sys.argv[2])
 ep = f"ep{_key}"
 need_source(work, _key)
+if not (work / f"source/{ep}.md").exists() and _key in written_eps(work):
+    sys.exit(f"{ep} は執筆の話（原文の無い挿入話）。注記つき原文は作らない（WORKFLOW「執筆の話」）")
 src = (work / f"source/{ep}.md").read_text(encoding="utf-8")
 reg = Registry(work)
 out_path = work / f"annotated/{ep}.md"

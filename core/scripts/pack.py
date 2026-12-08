@@ -97,17 +97,22 @@ def main():
                         capture_output=True, text=True)
     if rc.returncode != 0:
         sys.exit("[pack] 決定台帳の経路検査（routecheck.py）に落ちている。直してから読み込む：\n" + rc.stdout)
-    from law import parse_ep, need_source
+    from law import parse_ep, need_source, written_eps, written_approved
     n, _suf, _key = parse_ep(a.ep)
     ep = f"ep{_key}"
     if not a.audit:
         need_source(work, _key)
+    _written = not (work / f"source/{ep}.md").exists() and _key in written_eps(work)
 
     annotated = read(work / f"annotated/{ep}.md")
     plan = read(work / f"plans/{ep}.md")
     warns = []
     gate = []
-    if not annotated:
+    if _written:
+        # 執筆の話：Step0（注記つき原文）は無い。代わりに、本文に入る前に別の承認の段（設計書 §9「### 執筆の承認」）
+        if a.purpose in ("draft", "review") and not written_approved(work, _key):
+            gate.append("執筆の話：設計書 §9 に「### 執筆の承認（日付）」が無い（設計書の承認とは別に、執筆に入ることのユーザーの承認が要る）")
+    elif not annotated:
         gate.append(f"注記つき原文 annotated/{ep}.md が無い（Step0 の機械の段：annotate.py）")
     else:
         # 未登録は、注記を作った時の数ではなく、今の登録簿で原文をその場で照らし直して数える（登録簿の変化に追随する）

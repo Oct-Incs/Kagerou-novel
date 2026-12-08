@@ -114,11 +114,62 @@ def parse_ep(s):
     return n, suf, f"{n:03d}{suf}"
 
 
+def written_eps(work):
+    """執筆として扱う話（原文の無い挿入話）。作品の正本 01_根幹 の一行「- 執筆として扱う挿入話：ep…」だけから読む"""
+    p = Path(work) / "materials/01_根幹.md"
+    t = p.read_text(encoding="utf-8") if p.exists() else ""
+    m = re.search(r"(?m)^- 執筆として扱う挿入話：(.*)$", t)
+    return set(re.findall(r"ep(\d{3}[a-z]?)", m.group(1))) if m else set()
+
+
 def need_source(work, key):
-    """原文が無い話（挿入話など）は、加筆を伴う推敲の工程に乗らない（作品の決定台帳の未決で扱いが決まるまで）"""
-    if not (Path(work) / f"source/ep{key}.md").exists():
-        sys.exit(f"原文 source/ep{key}.md が無い。原文の無い話（挿入話など）の工程は未決（作品の決定台帳の未決）。"
-                 "ユーザーの決定を登録するまで、この話の推敲に入らない")
+    """原文が無い話は、加筆を伴う推敲の工程に乗らない。例外は 01_根幹 が「執筆として扱う挿入話」に挙げた話だけ
+    （執筆の工程：注記つき原文を作らず、設計書の承認に加えて「執筆の承認」の段を通る。WORKFLOW「執筆の話」）"""
+    if (Path(work) / f"source/ep{key}.md").exists():
+        return
+    if key in written_eps(work):
+        return
+    sys.exit(f"原文 source/ep{key}.md が無い。原文の無い話は、作品の 01_根幹 の「執筆として扱う挿入話」に"
+             "ユーザーの決定で挙げられたものだけが、執筆の工程に乗る。挙げられていないので、この話に入らない")
+
+
+def written_approved(work, key):
+    """執筆の話の別の承認の段：設計書 §9 に「### 執筆の承認（日付…）」の見出しがあること"""
+    pl = Path(work) / f"plans/ep{key}.md"
+    return pl.exists() and re.search(r"(?m)^### 執筆の承認（20\d\d-\d\d-\d\d", pl.read_text(encoding="utf-8")) is not None
+
+
+def retention_rule(work):
+    """原文の言葉の残存率の目安（作品の WORK.md）：- retention_min: 0.5 ／ - retention_exempt: 001-010（例外の話）"""
+    p = Path(work) / "WORK.md"
+    t = p.read_text(encoding="utf-8") if p.exists() else ""
+    m = re.search(r"(?m)^-\s*retention_min:\s*([0-9.]+)", t)
+    mn = float(m.group(1)) if m else None
+    ex = set()
+    e = re.search(r"(?m)^-\s*retention_exempt:\s*([^#\n]*)", t)
+    if e:
+        for a, b in re.findall(r"(\d{3})(?:\s*-\s*(\d{3}))?", e.group(1)):
+            ex |= {f"{i:03d}" for i in range(int(a), int(b or a) + 1)}
+    return mn, ex
+
+
+def retention(work, key):
+    """原文の言葉の残存率（原文の8字の連なりのうち、推敲稿にそのまま残るものの割合）。原文か推敲稿が無ければ None"""
+    sp, dp = Path(work) / f"source/ep{key}.md", Path(work) / f"drafts/ep{key}.md"
+    if not sp.exists() or not dp.exists():
+        return None
+    def _flat(x):
+        x = re.sub(r"\A---\n.*?\n---\n", "", x, flags=re.S)
+        x = re.sub(r"[｜|]([^《|｜]+)《[^》]*》", r"\1", x)
+        return re.sub(r"[\s#]", "", x)
+    st = sp.read_text(encoding="utf-8")
+    st = st.split("## 原文", 1)[1] if "## 原文" in st else st
+    s, d = _flat(st), _flat(dp.read_text(encoding="utf-8"))
+    grams = [s[i:i + 8] for i in range(len(s) - 7)]
+    if not grams:
+        return None
+    dset = {d[i:i + 8] for i in range(len(d) - 7)}
+    return sum(1 for g in grams if g in dset) / len(grams)
 
 
 def fingerprint(work, n, key):
@@ -233,6 +284,20 @@ def review_gate(work, key):
     _hdr = {_tl[k - 1] for k in range(1, len(_tl)) if _tl[k].startswith("|---")}
     rows = [l for l in _tl if not l.startswith("|---") and l not in _hdr]
     src = work / f"source/ep{key}.md"
+    if not src.exists():
+        # 執筆の話（原文の無い挿入話）：原文との対応の代わりに、別の承認の段を経ていること（P-012 の決定の型）
+        if key not in written_eps(work):
+            return f"原文 source/ep{key}.md が無く、01_根幹 の「執筆として扱う挿入話」にも無い"
+        if not written_approved(work, key):
+            return f"執筆の話 ep{key}：設計書 §9 に「### 執筆の承認（日付）」が無い（執筆の話は別の承認の段を通る）"
+        return None
+    # 原文の言葉の残存率の目安（WORK.md の retention_min）。下回るなら、ユーザーが承認した例外の記録が要る
+    _mn, _ex = retention_rule(work)
+    _r = retention(work, key)
+    if _mn is not None and _r is not None and _r < _mn and key not in _ex:
+        if not re.search(r"(?m)^### 残存率の例外の承認（20\d\d-\d\d-\d\d", _plan_t):
+            return (f"原文の言葉の残存率 {_r:.0%} が目安 {_mn:.0%} を下回る。推敲の主な役割は誤りを直すことと加筆（執筆ではない）。"
+                    "原文を残して直すか、例外ならユーザーの承認を設計書 §9 の「### 残存率の例外の承認（日付）」に記録する")
     paras = source_paras(src.read_text(encoding="utf-8")) if src.exists() else []
     n_para = len(paras)
     draft_flat = re.sub(r"\s", "", re.sub(r"\A---\n.*?\n---\n", "", d.read_text(encoding="utf-8"), flags=re.S))

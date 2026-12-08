@@ -301,6 +301,20 @@ if cons.exists():
         elif ms.group(1) in ("承認", "解決") and mh.group(1) not in src_all:
             errs.append(f"{mh.group(1)}：相談で承認されたが、決定台帳のどの行の出典にも無い（登録漏れ）")
 und = table_rows(led, "未決")
+# 未決を立てる前に、既存の決定を照らしたこと：未決の事項に〔照合語：A・B〕を置き、その語をすべて含む決定の行が
+# 台帳に無いこと（既に決まっていることを未決に入れない。2026-12-08 の P-001 で PL-103 を見落とした誤りの対処）
+for r in und:
+    mg = re.search(r"〔照合語：([^〕]+)〕", r[1] if len(r) > 1 else "")
+    if not mg:
+        errs.append(f"{r[0]}：未決の事項に〔照合語：…〕が無い（既存の決定を語で照らしてから未決を立てる）")
+        continue
+    terms = [x.strip() for x in re.split(r"[・、]", mg.group(1)) if x.strip()]
+    if len(terms) < 2 or any(len(x) < 2 for x in terms):
+        errs.append(f"{r[0]}：〔照合語〕は2字以上の語を二つ以上置く")
+        continue
+    hit = [x[0] for x in rows if len(x) > 1 and all(w in x[1] for w in terms)]
+    if hit:
+        errs.append(f"{r[0]}：〔照合語：{mg.group(1)}〕をすべて含む決定が台帳にある（{'・'.join(hit[:3])}）。既に決まっていないか確かめ、決まっていれば未決から外す")
 # 未決の行は「かかる話」の列を持つこと
 for r in und:
     if len(r) < 4 or not r[3].strip():
