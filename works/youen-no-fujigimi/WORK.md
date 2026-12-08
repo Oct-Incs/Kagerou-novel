@@ -10,7 +10,7 @@
 
 ## 運用設定
 - notion_db: 3ddebede-b2f0-81b9-85de-f310e034b728   # 掲載先「陽炎の藤君 - 本文・進行」の database id（notion_publish.py が読む）
-- halted: true   # 停止中（2026-12-02 ユーザー指示：リポジトリが完全に構築でき、ユーザーが「根本原因の判明・対処完了」を明言するまで、推敲の工程に進まない）。停止中は annotate.py・pack.py・state.py --apply・notion_publish.py・vocab.py --merge・split_log.py が動かず、pre-commit フックが drafts/・plans/ の変更のコミットを拒む。解除はユーザーの明言を決定台帳に登録してから false にする
+- halted: false  # 解除 HL-001（2026-12-08 ユーザーの明言「根本原因の判明・対処完了」。2026-12-02 からの停止を解いた）
 - target_chars: [10000, 15000]
 - review_mode: plan   # 毎話、設計書の段階で停止してユーザーが確認する。auto への切り替えはユーザーの指示があったときだけ
 
