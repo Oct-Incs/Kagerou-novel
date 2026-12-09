@@ -14,6 +14,8 @@ import re
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def _git_head(path):
     """path のコミット済み（HEAD）の版の中身。git の外・未コミットなら None"""
@@ -233,6 +235,10 @@ def review_gate(work, key):
     d = work / f"drafts/ep{key}.md"
     if not d.exists():
         return f"推敲稿 drafts/ep{key}.md が無い"
+    # 掲載済みの話の確定した修正は、修正の記録（reviews/epNNN.fix.md）が今の推敲稿に結びついていれば、その関門で見る
+    _fx = work / f"reviews/ep{key}.fix.md"
+    if _fx.exists() and re.search(rf"(?m)^draft_sha1:\s*{file_sha(d)}\b", _fx.read_text(encoding="utf-8")):
+        return fix_gate(work, key)
     lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), str(d), "--work", str(work)],
                         capture_output=True, text=True)
     if lr.returncode != 0:
@@ -340,11 +346,101 @@ def review_gate(work, key):
     return None
 
 
+
+def _paras(text):
+    """修正の照合の段落：前付けと見出しを除いた空でない行（notion_diff と同じ単位）"""
+    text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)
+    return [x.strip() for x in text.split("\n") if x.strip() and not x.lstrip().startswith("#")]
+
+
+def fix_changes(work, key, base):
+    """掲載した版（base のコミット）から今の推敲稿までに変わった段落：[(段の番号, 前, 後)]。段の数が変われば None"""
+    import subprocess, difflib
+    rel = (Path(work) / f"drafts/ep{key}.md").resolve().relative_to(ROOT)
+    old = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{rel}"], capture_output=True, text=True)
+    if old.returncode != 0:
+        return None
+    a, b = _paras(old.stdout), _paras((Path(work) / f"drafts/ep{key}.md").read_text(encoding="utf-8"))
+    if len(a) != len(b):
+        return None
+    return [(i + 1, x, y) for i, (x, y) in enumerate(zip(a, b)) if x != y]
+
+
+def fix_gate(work, key):
+    """承認・掲載済みの話の「確定した修正」の軽い関門（2026-12-09 ユーザー決定。WORKFLOW「掲載済みの話の確定した修正」）。
+    記録は reviews/epNNN.fix.md。語・呼称の置き換えに限り、変わった段落の全部に決定台帳の根拠と独立校閲がつくこと。
+    段落の増減・大きな書き換え（場面の書き直し）は通さない（通常の再推敲と監査の記録へ）"""
+    import subprocess, difflib
+    work = Path(work)
+    d = work / f"drafts/ep{key}.md"
+    p = work / f"reviews/ep{key}.fix.md"
+    t = p.read_text(encoding="utf-8")
+    fm = re.match(r"\A---\n(.*?)\n---\n", t, flags=re.S)
+    if not fm or not re.search(r"(?m)^result:\s*pass\b", fm.group(1)):
+        return f"reviews/ep{key}.fix.md の前付けの result が pass でない"
+    prog = (work / "PROGRESS.md").read_text(encoding="utf-8") if (work / "PROGRESS.md").exists() else ""
+    if not re.search(rf"(?m)^\| {key} \|.*notion\.com/p/[0-9a-f]{{32}}", prog):
+        return f"ep{key} は掲載済みでない（PROGRESS.md に Notion の URL が無い）。修正の関門は掲載済みの話だけ"
+    got = re.search(r"(?m)^draft_sha1:\s*([0-9a-f]+)", fm.group(1))
+    if not got or got.group(1) != file_sha(d):
+        return f"reviews/ep{key}.fix.md の draft_sha1 が今の推敲稿と一致しない（校閲の後に書き換えたなら、やり直す）"
+    base = re.search(r"(?m)^base_commit:\s*([0-9a-f]{7,40})", fm.group(1))
+    if not base:
+        return f"reviews/ep{key}.fix.md に base_commit（Notion に載っている版の推敲稿のコミット）が無い"
+    anc = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", base.group(1), "HEAD"])
+    if anc.returncode != 0:
+        return f"base_commit {base.group(1)} が今の履歴の祖先でない"
+    ch = fix_changes(work, key, base.group(1))
+    if ch is None:
+        return "掲載した版と段落の数が違う（段落の追加・削除は語の修正ではない。通常の再推敲と監査の記録へ）"
+    if not ch:
+        return "掲載した版から変わった段落が無い"
+    for n, x, y in ch:
+        if difflib.SequenceMatcher(None, x, y).ratio() < 0.7:
+            return f"段{n} の変化が大きい（場面の書き直しは、案を示してユーザーの承認を得てから通常の再推敲へ）：{y[:40]}"
+    lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), str(d), "--work", str(work)],
+                        capture_output=True, text=True)
+    if lr.returncode != 0:
+        return "推敲稿の lint に ERROR がある"
+    s1 = re.search(r"(?ms)^## 1\. .*?```\n(.*?)```", t)
+    fresh = [x.strip() for x in lr.stdout.splitlines() if x.strip().startswith("- [")]
+    if not s1 or any(x not in s1.group(1) for x in fresh):
+        return f"reviews/ep{key}.fix.md の「## 1.」が今の lint の出力と一致しない"
+    ids_t = "".join((work / q).read_text(encoding="utf-8") for q in ("materials/00_決定台帳.md", "materials/06_話別補正.md") if (work / q).exists())
+    ids = set(re.findall(r"(?<![A-Za-z])([A-Z]{1,3}-\d+)", ids_t))
+    s2 = re.search(r"(?ms)^## 2\. [^\n]*\n(.*?)(?=^## )", t)
+    listed = {}
+    for l in (s2.group(1).splitlines() if s2 else []):
+        c = [x.strip() for x in l.strip().strip("|").split("|")]
+        m = re.match(r"段(\d+)$", c[0]) if c and l.startswith("|") else None
+        if m:
+            listed[int(m.group(1))] = c[-1]
+    for n, x, y in ch:
+        if n not in listed:
+            return f"reviews/ep{key}.fix.md の「## 2.」に、変わった段{n} の行が無い：{y[:40]}"
+        if not (set(re.findall(r"(?<![A-Za-z])([A-Z]{1,3}-\d+)", listed[n])) & ids):
+            return f"段{n} の根拠に、決定台帳・06 に実在する ID が無い"
+    extra = set(listed) - {n for n, _, _ in ch}
+    if extra:
+        return f"「## 2.」に、変わっていない段がある（段{min(extra)}）"
+    s3 = re.search(r"(?ms)^## 3\. [^\n]*\n(.*)", t)
+    if not s3 or len(re.sub(r"\s", "", s3.group(1))) < 200 or not re.search(r"判定：PASS", s3.group(1)):
+        return f"reviews/ep{key}.fix.md の「## 3.」に独立校閲の出力（判定：PASS、200字以上）が無い"
+    return None
+
 if __name__ == "__main__":
     # python3 core/scripts/law.py sha <作品> epNNN：監査の記録の前付けに書く draft_sha1・plan_sha1 を出す
     if len(sys.argv) == 4 and sys.argv[1] == "sha":
         _n, _s, _k = parse_ep(sys.argv[3])
         print(f"draft_sha1: {file_sha(Path(sys.argv[2]) / f'drafts/ep{_k}.md')}")
         print(f"plan_sha1: {file_sha(Path(sys.argv[2]) / f'plans/ep{_k}.md')}")
+    elif len(sys.argv) == 5 and sys.argv[1] == "fixdiff":
+        # python3 core/scripts/law.py fixdiff <作品> epNNN <base_commit>：修正の記録の「## 2.」に書く、変わった段落
+        _n, _s, _k = parse_ep(sys.argv[3])
+        _ch = fix_changes(Path(sys.argv[2]), _k, sys.argv[4])
+        if _ch is None:
+            sys.exit("段落の数が違うか、base_commit に推敲稿が無い")
+        for _i, _x, _y in _ch:
+            print(f"段{_i}\t{_x}\t{_y}")
     else:
-        sys.exit("使い方：python3 core/scripts/law.py sha works/<slug> epNNN")
+        sys.exit("使い方：python3 core/scripts/law.py sha works/<slug> epNNN ／ fixdiff works/<slug> epNNN <base_commit>")
