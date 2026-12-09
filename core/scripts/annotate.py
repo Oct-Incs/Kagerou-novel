@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vocab import RUN, Registry, strip_ruby  # noqa: E402
+from vocab import RUN, KATA, Registry, strip_ruby, okurigana  # noqa: E402
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from law import stop_if_halted, parse_ep, need_source, fingerprint, written_eps  # noqa: E402
 
@@ -43,7 +43,7 @@ seen_cond = set()
 
 def note_for(run, after):
     notes = []
-    seg = reg.segment(run, kana_after=bool(re.match(r"[ぁ-ゖ]", after)))
+    seg = reg.segment(run, kana_after=okurigana(after))
     if seg is None:
         counts["未登録"] += 1
         bad = [w for w, v in reg.terms.items() if v[0] == "不可" and len(w) >= 2 and w in run]
@@ -70,16 +70,36 @@ def note_for(run, after):
     return "".join(notes)
 
 
+def note_single(w):
+    """一字の漢字の語・片仮名の語：登録簿の判定をそのまま注記する（片仮名は登録された語だけを通す）"""
+    v = reg.terms.get(w)
+    if v and v[0] == "不可":
+        counts["不可"] += 1
+        return f"〔不可「{w}」→{v[1]}〕"
+    if v and v[0] == "条件":
+        counts["条件"] += 1
+        if w not in seen_cond:
+            seen_cond.add(w)
+            return f"〔条件「{w}」：{v[1]}〕"
+        return f"〔条件「{w}」〕"
+    if not v and KATA.fullmatch(w):
+        counts["未登録"] += 1
+        return "〔未登録〕"
+    return ""
+
+
 def annotate(line):
     res, pos = [], 0
-    for m in RUN.finditer(line):
+    toks = sorted([(m, "k") for m in RUN.finditer(line)] + [(m, "a") for m in KATA.finditer(line)], key=lambda x: x[0].start())
+    for m, kind in toks:
         run = m.group(0)
         res.append(line[pos:m.end()])
         pos = m.end()
-        if len(run) >= 1:
-            # 不可の語は一字の連なりの中でも拾えるよう、2字以上の連なりに対して判定する
-            if len(run) >= 2:
-                res.append(note_for(run, line[m.end():m.end() + 1]))
+        if kind == "k" and len(run) >= 2:
+            res.append(note_for(run, line[m.end():m.end() + 1]))
+        else:
+            # 一字の漢字の語（例：条件の「港」）と片仮名の語（例：不可の「ガラス」）も照合する（2026-12-09 の穴）
+            res.append(note_single(run))
     res.append(line[pos:])
     s = "".join(res)
     # 連なりの途中に埋もれた不可の語（例：竜骨付近）は note_for の分解で拾える。念のため全文でも見る

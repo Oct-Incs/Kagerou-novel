@@ -31,6 +31,15 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 RUN = re.compile(r"[一-龥々〆ヶ]+")
+KATA = re.compile(r"[ァ-ヺ][ァ-ヺー]+")
+# 名詞の後に続く助詞。連なりの直後がこれなら、末尾の一字を送り仮名つきの語幹として認めない
+# （例：「日向灘の」の「灘」を語幹として通さない。2026-12-09 第11話の独立注記で見つかった穴）
+PARTICLE = set("のをへとはもや")   # 「が」「に」は活用にも出る（研がせ・死に）ので含めない
+
+
+def okurigana(nxt):
+    """連なりの直後の一字が、動詞・形容詞の送り仮名でありうるか"""
+    return bool(re.match(r"[ぁ-ゖ]", nxt or "")) and nxt not in PARTICLE
 # 名詞に付く一字の接辞・助数の字。これだけは単独で登録しなくても分解に使える
 AFFIX = set("殿様方衆達上下中前後内外際毎等共屋家者人日月年刻里町間尺石貫匁俵樽束枚艘挺本頭度回番目所側筋分半余")
 NUM = set("一二三四五六七八九十百千万両幾何数")
@@ -185,9 +194,15 @@ class Registry:
         for m in RUN.finditer(body):
             run = m.group(0)
             if len(run) < 2:
+                # 一字の語も、登録簿で不可・条件なら数える（例：条件の「港」）
+                v = self.terms.get(run)
+                if v and v[0] == "不可":
+                    bad[run] += 1
+                elif v and v[0] == "条件":
+                    cond[run] += 1
                 continue
             nxt = body[m.end(): m.end() + 1]
-            seg = self.segment(run, kana_after=bool(re.match(r"[ぁ-ゖ]", nxt)))
+            seg = self.segment(run, kana_after=okurigana(nxt))
             if seg is None:
                 unreg[run] += 1
                 if len(ctx[run]) < 2:
@@ -200,7 +215,7 @@ class Registry:
                 elif v and v[0] == "条件":
                     cond[p] += 1
         # 片仮名の語（2字以上）も登録された語だけを通す（時代に合わない外来語を防ぐ。I-4）
-        for m in re.finditer(r"[ァ-ヺ][ァ-ヺー]+", body):
+        for m in KATA.finditer(body):
             w = m.group(0)
             if w not in self.terms:
                 unreg[w] += 1
@@ -208,6 +223,8 @@ class Registry:
                     ctx[w].append(body[max(0, m.start() - 12): m.end() + 12].replace("\n", " "))
             elif self.terms[w][0] == "不可":
                 bad[w] += 1
+            elif self.terms[w][0] == "条件":
+                cond[w] += 1
         # 不可・秘匿の語は、連なりの途中に埋もれていても拾う
         flat = re.sub(r"\s", "", body)
         for w, v in self.terms.items():
