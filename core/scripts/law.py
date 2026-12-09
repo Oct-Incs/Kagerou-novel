@@ -396,7 +396,11 @@ def fix_gate(work, key):
     if not ch:
         return "掲載した版から変わった段落が無い"
     for n, x, y in ch:
-        if difflib.SequenceMatcher(None, x, y).ratio() < 0.7:
+        _sm = difflib.SequenceMatcher(None, x, y)
+        _moved = sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in _sm.get_opcodes() if op != "equal")
+        # 割合が7割を下回っても、変わった字数が15字以下なら語の置き換えとして通す（短い段落の一語の置き換え。
+        # 2026-12-09 ユーザー決定。作品の決定台帳に登録）
+        if _sm.ratio() < 0.7 and _moved > 15:
             return f"段{n} の変化が大きい（場面の書き直しは、案を示してユーザーの承認を得てから通常の再推敲へ）：{y[:40]}"
     lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), str(d), "--work", str(work)],
                         capture_output=True, text=True)
