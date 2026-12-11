@@ -177,6 +177,27 @@ def main():
                             warns.append(f"原文の言葉の残存率 {r:.0%} が目安 {mn:.0%}（WORK.md の retention_min）を下回る。"
                                          "原文を残して直す。例外はユーザーの承認を設計書 §9 に記録する")
 
+        # 地の文の文末の律動（過去形「〜た。」の連続。core/standards/style.md S2：文末は体言止め・現在形・動作で散らす）
+        pr = cfg.get("past_run", {"max": 8})
+        _runs, _cur, _start = [], 0, None
+        for _ln, _l in enumerate(body.split("\n"), 1):
+            _l = _l.strip()
+            if not _l or _l.startswith(("「", "『", "（", "#", "◇", "|", ">")):
+                continue
+            for _s in re.findall(r"[^。]*。", _l):
+                if re.search(r"(た|[んい]だ)。$", _s) and not re.search(r"のだ。$", _s):
+                    _cur += 1
+                    _start = _start or _s.strip()[:14]
+                else:
+                    if _cur > pr["max"]:
+                        _runs.append((_start, _cur))
+                    _cur, _start = 0, None
+        if _cur > pr["max"]:
+            _runs.append((_start, _cur))
+        if _runs:
+            warns.append(f"地の文の過去形「〜た。」の連続が {pr['max']} 文を超える（{len(_runs)}か所）："
+                         + "、".join(f"「{st}…」から{n}文" for st, n in _runs[:12])
+                         + "。原文から残す文は原文の文末を保ち、加筆は現在形・体言止め・動作で散らす（style S2）")
         dialogue = re.findall(r"「[^」]*」", body)
         ratio = sum(len(d) for d in dialogue) / max(1, len(flat))
         infos.append(f"台詞比率 {ratio:.0%}")
