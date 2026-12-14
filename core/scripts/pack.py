@@ -126,7 +126,7 @@ def main():
     elif a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
     if a.purpose in ("draft", "review") and plan:
-        # 設計書の推敲の指示（§9 の承認の記録を除く）に、登録簿で不可・未登録の語が残っていれば推敲に進ませない
+        # 設計書の推敲の指示（§9 の承認の記録を除く）に、登録簿で不可の語が残っていれば推敲に進ませない
         lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), "--plan", "--work", str(work),
                              str(work / f"plans/{ep}.md")], capture_output=True, text=True)
         if lr.returncode != 0:
