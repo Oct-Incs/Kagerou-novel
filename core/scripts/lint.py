@@ -86,6 +86,23 @@ def main():
             # 照合しない（履歴。語は後の決定と登録簿が優先し、pack.py がそう明記して渡す）。§9 のほかの小見出し（加筆の指示など）と、
             # §9 の頭の相談事項の本文は照合する（除外を広く取ると、そこに推敲の指示を書いて通せる。I-4）
             src_t = Path(f).read_text(encoding="utf-8")
+            # 加筆で生まれる事実の時系列の照合表（U-211）：第12話以降の設計書は、§3 に表が無ければ ERROR。
+            # 行ごとに「照らした原文」（この話・次の話の原文の段）を書く。空の表・空の欄は通さない
+            _mid = re.search(r'(?m)^id:\s*"?0*(\d+)', src_t)
+            if _mid and int(_mid.group(1)) >= 12:
+                _tl = re.search(r"(?ms)^### 加筆で生まれる事実と時系列の照合.*?\n(\|.*?)(?=^#{2,3} |\Z)", src_t)
+                _rows = [r for r in (_tl.group(1).splitlines() if _tl else []) if r.startswith("|") and not re.match(r"\|[-| ]+\|$", r)][1:]
+                if not _tl or not _rows:
+                    print(f"- [ERROR] {f}：§3 に「### 加筆で生まれる事実と時系列の照合」の表が無い、または行が無い（U-211。加筆で作る過去の出来事・物の状態・初めての出来事を一行ずつ、この話と次の話の原文の段と照らす。無ければ「（なし）」の一行）")
+                    failed = True
+                else:
+                    for r in _rows:
+                        c = [x.strip() for x in r.strip("|").split("|")]
+                        if "（なし）" in c[0]:
+                            continue
+                        if len(c) < 4 or not all(c[:4]):
+                            print(f"- [ERROR] {f}：時系列の照合の行に空の欄がある（U-211）：{r[:60]}")
+                            failed = True
             _m9 = re.search(r"(?m)^## 9\.", src_t)
             if _m9:
                 _e9 = re.search(r"(?m)^## (?!9\.)", src_t[_m9.end():])

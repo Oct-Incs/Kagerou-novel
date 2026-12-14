@@ -250,6 +250,18 @@ def main():
                    + lint_note + "\n\n" + plan)
     if annotated:
         out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + annotated)
+    # 次の話の原文（時系列の照合用。U-211）：加筆で作った過去の出来事・状態（「一度乗った」「既に会った」など）が、
+    # 後の話の原文の時系列（「真新しい船」「初めて乗る」など）と食い違わないかを、設計・推敲・校閲で照らす
+    if a.purpose in ("plan", "draft", "review"):
+        after = order[pos + 1:pos + 2]
+        for x, sfx in after:
+            nk = f"{x:03d}{sfx}"
+            nt = read(work / f"annotated/ep{nk}.md") or read(work / f"source/ep{nk}.md")
+            if nt:
+                out.append(f"<!-- 次の話 ep{nk} の原文（時系列の照合用。U-211） -->\n"
+                           "> **推敲の土台にしない。** 誰が・いつ・何を初めてしたか、物がいつ届き誰が使ったか、の時系列の照合にだけ使う。"
+                           "この話の加筆で作る過去の出来事・状態が、ここに書かれた後の話の出来事と食い違うなら、加筆の方を直す"
+                           "（原文の誤りで注記が直すもの〈語・呼称・年齢など〉は正としない）\n\n" + nt)
 
     print("\n\n---\n\n".join(out))
     print(f"[pack] 入れたカード：{', '.join(cards) or 'なし'}", file=sys.stderr)
