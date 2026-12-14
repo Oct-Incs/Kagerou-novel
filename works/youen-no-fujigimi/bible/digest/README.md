@@ -1,10 +1,10 @@
 # 各話ダイジェスト（フェーズ0-2の成果物）
 
-原文を全話読み、話ごとに記録する。1話パイプラインの Step1 で、原文とあわせて必ず参照する。
+原文を全話読み、話ごとに記録した（フェーズ0-2の成果物。2026-12-02 の再設計の後は pack.py の経路に入らない参考資料。正は materials/ と注記つき原文）。
 
 ## 書く前に読むもの
 1. `works/youen-no-fujigimi/WORK.md`
-2. `works/youen-no-fujigimi/bible/canon.md`、`bible/drama.md`、`bible/style.md`、`bible/consultations.md`（承認済みの決定を把握する）
+2. `works/youen-no-fujigimi/materials/`（正本。00 決定台帳・02_作法 の drama.md と style.md ほか）。経緯は `bible/経緯/`（canon.md・consultations.md。2026-12-02 の再設計で正本から外れた保管庫）
 3. `core/standards/drama.md`（D1〜D10 の番号で弱点を指す）
 4. `bible/digest/ep001-025.md`（書式と粒度の見本）
 

@@ -18,7 +18,7 @@
   - 語彙/一般語.tsv                  語<TAB>判定<TAB>用法・代替<TAB>確度<TAB>登録
   - 05_実体/人物/*.md・物/*.md        ファイル名、見出しの名、呼び名の表の呼び名（判定＝可）
   - 05_実体/INDEX.md                  表の1列目の名前（判定＝可）
-  - 04_秘匿.md の「## 開示の語」     | 語 | 開示話 | 秘密 |（開示話より前は ERROR）
+  - 04_秘匿.md の「## 開示の語」     | 語 | 開示話 | 秘密 |（開示話より前は ERROR。開示話「未定」はどの話でも ERROR）
 判定: 可／条件／不可
 """
 import argparse
@@ -165,8 +165,9 @@ class Registry:
         s = self.m / "04_秘匿.md"
         if s.exists():
             for c in table_rows(s.read_text(encoding="utf-8"), "開示の語"):
-                if len(c) >= 2 and c[1].isdigit():
-                    self.secret[c[0]] = (int(c[1]), c[2] if len(c) > 2 else "")
+                if len(c) >= 2 and (c[1].isdigit() or c[1] == "未定"):
+                    # 開示話が「未定」の語は、どの話でも止める（開示話が決まるまで）
+                    self.secret[c[0]] = (int(c[1]) if c[1].isdigit() else 10 ** 6, c[2] if len(c) > 2 else "")
 
     def segment(self, run, kana_after=False):
         """run を登録語（2字以上）・接辞・数字で分解する。分解できなければ None。
@@ -333,7 +334,7 @@ def main():
             v = reg.terms[w]
             print(f"- [ERROR] 不可「{w}」{c}回：{v[1]}（{v[3]}）")
         for w, c in sec.most_common():
-            print(f"- [ERROR] 秘匿「{w}」{c}回：開示は第{reg.secret[w][0]}話（04_秘匿.md）")
+            print(f"- [ERROR] 秘匿「{w}」{c}回：開示は" + (f"第{reg.secret[w][0]}話" if reg.secret[w][0] < 10 ** 6 else "未定") + "（04_秘匿.md）")
         if u:
             print(f"- [ERROR] 未登録の語 {len(u)}種：" + "、".join(f"{w}×{c}" for w, c in u.most_common()))
             print("  → 正本（03_世界の語彙／語彙/一般語.tsv／実体カード）に登録してから使う。審査は --candidates で")
