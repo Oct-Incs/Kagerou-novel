@@ -216,7 +216,7 @@ class Registry:
                     bad[p] += 1
                 elif v and v[0] == "条件":
                     cond[p] += 1
-        # 片仮名の語（2字以上）も登録された語だけを通す（時代に合わない外来語を防ぐ。I-4）
+        # 片仮名の語（2字以上）：未登録は数えて一覧に出す（止めない）。不可に登録した外来語は止める
         for m in KATA.finditer(body):
             w = m.group(0)
             if w not in self.terms:
