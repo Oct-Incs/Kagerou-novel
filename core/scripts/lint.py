@@ -197,7 +197,7 @@ def main():
         if _runs:
             warns.append(f"地の文の過去形「〜た。」の連続が {pr['max']} 文を超える（{len(_runs)}か所）："
                          + "、".join(f"「{st}…」から{n}文" for st, n in _runs[:12])
-                         + "。原文から残す文は原文の文末を保ち、加筆は現在形・体言止め・動作で散らす（style S2）")
+                         + "。原文から残す文は原文の文末を保ち、加筆は現在形・体言止め・動作で散らす（style S1）")
         dialogue = re.findall(r"「[^」]*」", body)
         ratio = sum(len(d) for d in dialogue) / max(1, len(flat))
         infos.append(f"台詞比率 {ratio:.0%}")
