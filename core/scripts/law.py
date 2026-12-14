@@ -8,7 +8,7 @@ halted(work)：作品の WORK.md の `- halted:` の行を読む。**読めな�
     含む単独のコミットに限る（pre-commit フック）。**機械が確かめられるのは形だけ**で、その行がユーザーの明言の記録であることは
     確かめられない。推敲者が自分で解除の行を書くことは WORKFLOW §0 原則7（命じられた作業だけ）・CLAUDE.md の停止の節で禁じる
   - halted の行が二つ以上あるときも止まっている扱い
-stop_if_halted(work, what, audit=False)：停止中なら終了コード1で止める。audit=True（監査・検証の読み出し）だけは通す。
+stop_if_halted(work, what)：停止中なら終了コード1で止める。
 """
 import re
 import sys
@@ -99,9 +99,9 @@ def phase0(work):
     return True
 
 
-def stop_if_halted(work, what, audit=False):
+def stop_if_halted(work, what):
     h = halted(work)
-    if h is not None and not audit:
+    if h is not None:
         sys.exit(f"[停止中] {what} は動かさない。理由：{h}\n"
                  f"解除は、ユーザーの明言を決定台帳に登録し、WORK.md を「- halted: false  # 解除 <ID>」にする（WORKFLOW §0）")
 
@@ -142,7 +142,7 @@ def written_approved(work, key):
 
 
 def retention_rule(work):
-    """原文の言葉の残存率の目安（作品の WORK.md）：- retention_min: 0.5 ／ - retention_exempt: 001-010（例外の話）"""
+    """原文の言葉の残存率の目安（作品の WORK.md）：- retention_min: 0.25 ／ - retention_exempt: 001-010（例外の話）"""
     p = Path(work) / "WORK.md"
     t = p.read_text(encoding="utf-8") if p.exists() else ""
     m = re.search(r"(?m)^-\s*retention_min:\s*([0-9.]+)", t)
@@ -262,7 +262,7 @@ def review_gate(work, key):
         got = re.search(rf"(?m)^{k}:\s*([0-9a-f]+)", fm.group(1))
         if not got or got.group(1) != want:
             return (f"reviews/ep{key}.md の前付けの {k} が、今の {f.name} と一致しない（{got.group(1) if got else '無し'}→{want}）。"
-                    "監査した版の後に書き換えたなら、校閲と監査をやり直す（`python3 core/scripts/law.py sha <作品> epNNN` で値を出す）")
+                    "監査した版の後に書き換えたなら、差分だけの独立校閲（WORKFLOW Step4 の5）を経て監査の記録を改める（`python3 core/scripts/law.py sha <作品> epNNN` で値を出す）")
     # §1（lint の出力）と §1-2（独立校閲の出力）が空でないこと
     s1 = re.search(r"(?ms)^## 1\. .*?```\n(.*?)```", t)
     if not s1 or len(s1.group(1).strip()) < 20 or "そのまま貼る" in s1.group(1):
@@ -338,7 +338,7 @@ def review_gate(work, key):
                     return f"「原文との対応」で段{k}（短い段）を「残した」とするが、推敲稿にその段がそのまま無い"
         covered |= rng
     if n_para and not any(re.search(r"\|\s*残した\s*\|", l) for l in rows):
-        return "「原文との対応」に「残した」段が一つも無い（原文を残さない稿は推敲でなく執筆。どれだけ残すかの目安は未決の決定）"
+        return "「原文との対応」に「残した」段が一つも無い（原文を残さない稿は推敲でなく執筆。どれだけ残すかの目安は作品の WORK.md の retention_min）"
     missing = sorted(set(range(1, n_para + 1)) - covered)
     if missing:
         shown = "・".join(str(x) for x in missing[:15]) + ("…" if len(missing) > 15 else "")

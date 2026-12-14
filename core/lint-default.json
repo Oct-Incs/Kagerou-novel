@@ -19,5 +19,6 @@
     "^.{0,10}誰も知らなかった": 0
   },
   "info_words": [],
-  "repeat_ngram": {"n": 7, "min": 4}
+  "repeat_ngram": {"n": 7, "min": 4},
+  "past_run": {"max": 8}
 }

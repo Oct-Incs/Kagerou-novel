@@ -12,14 +12,13 @@ core/                    汎用部（どの作品にも使う）
   agents/                独立エージェントの指示書（注記・校閲・語彙審査）
   templates/             設計書・監査・相談・台帳・作品設定・正本（materials：00〜06 とカード）のひな形
   scripts/
-    law.py               停止（WORK.md の halted）の機械的な守り
+    law.py               停止（WORK.md の halted）の守り、承認の後の関門（review_gate・fix_gate：監査と修正の記録）
     routecheck.py        決定台帳の経路検査（ユーザーの決定が正本に書かれ、推敲の経路に載っているか）
     pack.py              読み込みパック（何を読むかをコードが決める。routecheck・Step0 が通らなければ動かない）
     annotate.py          注記つき原文（原文の語を正本の登録簿と照合して注記する。Step0 の機械の段）
     vocab.py             語彙の照合（登録された語だけを通す）
     state.py             承認された話の状態の変化・知ったことを実体カードへ反映
     lint.py              文体の機械チェック＋語彙の照合
-    ledger_compile.py    監査の結果から決定台帳の行を組み立てる道具
     notion_publish.py / notion_diff.py  Notion への掲載と差分の取り込み
     split_log.py         対話ログを話ごとに分割
     new_work.py          新しい作品フォルダを作る

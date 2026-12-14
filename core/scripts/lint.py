@@ -15,11 +15,13 @@
   info_words: [...]                    数だけ報告する語（口癖・語尾）
   repeat_ngram: {n: 長さ, min: 回数}   反復フレーズの検出
   glorify_words: [...]                 美化の常套句。地の文（「」の外）に出たら WARN
+  past_run: {max: 文数}                地の文の過去形「〜た。」の連続の上限（core/standards/style.md S1）。超えたら WARN
 
 物・語の時代考証、呼称、秘匿は lint.json では扱わない。--work を付けると、正本 materials/ の登録簿との
 照合（core/scripts/vocab.py：未登録・不可・秘匿の語は ERROR、条件つきの語は CHECK）を続けて行う。
 
-  --plan   設計書（plans/epNNN.md）に語彙の照合だけをかける。§9（承認の記録）は照合しない。補正の記録の行の「→」の左（原文の引用）は除き、右（正）は照合する
+  --plan   設計書（plans/epNNN.md）に語彙の照合と、§3 の「加筆で生まれる事実と時系列の照合」の表の検査（作品の WORK.md の
+           timeline_table_from 以降の話）をかける。§9（承認の記録）は照合しない。補正の記録の行の「→」の左（原文の引用）は除き、右（正）は照合する
 """
 import argparse
 import json
@@ -86,14 +88,17 @@ def main():
             # 照合しない（履歴。語は後の決定と登録簿が優先し、pack.py がそう明記して渡す）。§9 のほかの小見出し（加筆の指示など）と、
             # §9 の頭の相談事項の本文は照合する（除外を広く取ると、そこに推敲の指示を書いて通せる。I-4）
             src_t = Path(f).read_text(encoding="utf-8")
-            # 加筆で生まれる事実の時系列の照合表（U-211）：第12話以降の設計書は、§3 に表が無ければ ERROR。
-            # 行ごとに「照らした原文」（この話・次の話の原文の段）を書く。空の表・空の欄は通さない
+            # 加筆で生まれる事実の時系列の照合表：作品の WORK.md の timeline_table_from（話の番号）以降の設計書は、
+            # §3 に表が無ければ ERROR（設定が無ければ全話）。行ごとに「照らした原文」（この話・次の話の原文の段）を書く。
+            # 空の表・空の欄は通さない
             _mid = re.search(r'(?m)^id:\s*"?0*(\d+)', src_t)
-            if _mid and int(_mid.group(1)) >= 12:
+            _wk = Path(a.work) / "WORK.md"
+            _tf = re.search(r"(?m)^-\s*timeline_table_from:\s*(\d+)", _wk.read_text(encoding="utf-8")) if _wk.exists() else None
+            if _mid and int(_mid.group(1)) >= (int(_tf.group(1)) if _tf else 0):
                 _tl = re.search(r"(?ms)^### 加筆で生まれる事実と時系列の照合.*?\n(\|.*?)(?=^#{2,3} |\Z)", src_t)
                 _rows = [r for r in (_tl.group(1).splitlines() if _tl else []) if r.startswith("|") and not re.match(r"\|[-| ]+\|$", r)][1:]
                 if not _tl or not _rows:
-                    print(f"- [ERROR] {f}：§3 に「### 加筆で生まれる事実と時系列の照合」の表が無い、または行が無い（U-211。加筆で作る過去の出来事・物の状態・初めての出来事を一行ずつ、この話と次の話の原文の段と照らす。無ければ「（なし）」の一行）")
+                    print(f"- [ERROR] {f}：§3 に「### 加筆で生まれる事実と時系列の照合」の表が無い、または行が無い（加筆で作る過去の出来事・物の状態・初めての出来事を一行ずつ、この話と次の話の原文の段と照らす。無ければ「（なし）」の一行）")
                     failed = True
                 else:
                     for r in _rows:
@@ -101,7 +106,7 @@ def main():
                         if "（なし）" in c[0]:
                             continue
                         if len(c) < 4 or not all(c[:4]):
-                            print(f"- [ERROR] {f}：時系列の照合の行に空の欄がある（U-211）：{r[:60]}")
+                            print(f"- [ERROR] {f}：時系列の照合の行に空の欄がある：{r[:60]}")
                             failed = True
             _m9 = re.search(r"(?m)^## 9\.", src_t)
             if _m9:
@@ -194,7 +199,7 @@ def main():
                             warns.append(f"原文の言葉の残存率 {r:.0%} が目安 {mn:.0%}（WORK.md の retention_min）を下回る。"
                                          "原文を残して直す。例外はユーザーの承認を設計書 §9 に記録する")
 
-        # 地の文の文末の律動（過去形「〜た。」の連続。core/standards/style.md S2：文末は体言止め・現在形・動作で散らす）
+        # 地の文の文末の律動（過去形「〜た。」の連続。core/standards/style.md S1：文末は体言止め・現在形・動作で散らす）
         pr = cfg.get("past_run", {"max": 8})
         _runs, _cur, _start = [], 0, None
         for _ln, _l in enumerate(body.split("\n"), 1):

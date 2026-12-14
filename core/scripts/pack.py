@@ -16,13 +16,13 @@
   呼称表    : 入れた人物カードの「呼び名」の表を一つにまとめる（表に無い呼び方は「登録なし」）
   前の話    : recap.md の直前2話の節、直前1話の推敲稿の結び（末尾40行）
   土台      : 注記つき原文（annotated/epNNN.md）。注記の無い原文 source/ は入れない
+  次の話    : （plan・draft・review）次の話の原文。時系列の照合用で、推敲の土台にしない。注記つき原文があればそれ、
+              無ければ source/（注記の無い原文を入れる唯一の例外）
   --for plan では master-plan の全体も入れる。設計書が未作成でもよい。
 関門      : 停止中（WORK.md の halted）・routecheck の不合格・Step0 の未了（注記つき原文が無い、
               原文に今の登録簿で未登録の語がある、独立注記が未記入、独立注記に［未登録］がある）のときは出さない。
 --for annotate は Step0 の独立の段（注記エージェント）専用：独立注記の関門だけを外す
               （停止・routecheck・注記つき原文の有無・未登録の関門は残る。未登録は Step0 の登録の段で 0 にしてから）。
---audit は停止中の監査・検証のための読み出し（関門を警告に変える）。稼働中は使えない。推敲の工程には使わない
-              （停止中の推敲稿・設計書の変更は pre-commit フックがコミットさせない）。
 """
 import argparse
 import re
@@ -81,16 +81,11 @@ def main():
     ap.add_argument("work")
     ap.add_argument("ep")
     ap.add_argument("--for", dest="purpose", default="draft", choices=["annotate", "plan", "draft", "review"])
-    ap.add_argument("--audit", action="store_true",
-                    help="監査・検証のための読み出し（停止中・Step0 未了でも出す）。推敲の工程では使わない")
     a = ap.parse_args()
     work = Path(a.work)
     m = work / "materials"
-    from law import stop_if_halted, halted
-    stop_if_halted(work, "pack.py（読み込みパック）", audit=a.audit)
-    if a.audit and halted(work) is None:
-        # --audit は停止中の監査・検証の読み出しだけ。稼働中に Step0 の関門を飛ばす道にしない
-        sys.exit("[pack] --audit は停止中の監査にだけ使う。稼働中は関門（Step0）を通してから読み込む")
+    from law import stop_if_halted
+    stop_if_halted(work, "pack.py（読み込みパック）")
     # 推敲の法：決定台帳の経路検査に落ちている間は、どの工程にも進ませない（WORKFLOW §0 原則1）
     import subprocess
     rc = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "routecheck.py"), str(work)],
@@ -100,8 +95,7 @@ def main():
     from law import parse_ep, need_source, written_eps, written_approved
     n, _suf, _key = parse_ep(a.ep)
     ep = f"ep{_key}"
-    if not a.audit:
-        need_source(work, _key)
+    need_source(work, _key)
     _written = not (work / f"source/{ep}.md").exists() and _key in written_eps(work)
 
     annotated = read(work / f"annotated/{ep}.md")
@@ -133,15 +127,9 @@ def main():
             if n_unreg_ind:
                 gate.append(f"独立注記に［未登録］が {n_unreg_ind} 件ある（正本へ登録して、独立注記のその行を「登録済み」に直す）")
     if gate:
-        msg = "[pack] Step0 が済んでいない。推敲の工程に進まない：\n- " + "\n- ".join(gate)
-        if not a.audit:
-            sys.exit(msg)
-        warns.append(msg)
+        sys.exit("[pack] Step0 が済んでいない。推敲の工程に進まない：\n- " + "\n- ".join(gate))
     if a.purpose in ("draft", "review") and not plan:
-        msg = f"[pack] 設計書 plans/{ep}.md が無い。設計（Step2）と承認を経ずに推敲・校閲へ進まない（M-2）"
-        if not a.audit:
-            sys.exit(msg)
-        warns.append(msg)
+        sys.exit(f"[pack] 設計書 plans/{ep}.md が無い。設計（Step2）と承認を経ずに推敲・校閲へ進まない")
     elif a.purpose != "plan" and not plan:
         warns.append(f"設計書 plans/{ep}.md が無い")
     if a.purpose in ("draft", "review") and plan:
@@ -151,9 +139,7 @@ def main():
         if lr.returncode != 0:
             msg = "[pack] 設計書に lint --plan の ERROR がある（古い語・不可の語を、設計書の段で直してから）：\n" + "\n".join(
                 l for l in lr.stdout.splitlines() if "[ERROR]" in l)
-            if not a.audit:
-                sys.exit(msg)
-            warns.append(msg)
+            sys.exit(msg)
     scan = annotated + ("\n" + plan if a.purpose != "annotate" else "")
     if a.purpose == "review":
         # 校閲は推敲稿に出るものすべてを照らす。推敲稿に出た人物・物のカードを漏らさない
@@ -170,7 +156,7 @@ def main():
     for d in ALWAYS_DIRS:
         cards += [f"{d}/{p.name}" for p in sorted((m / d).glob("*.md")) if not p.name.startswith("_")]
     out = []
-    out.append("# 読み込みパック " + ep + f"（{a.purpose}）\n\n> pack.py が機械的に組み立てた。注記の無い原文（source/）は含まない。" + ("\n> **監査用の読み出し（--audit）。推敲の工程に使わない**" if a.audit else ""))
+    out.append("# 読み込みパック " + ep + f"（{a.purpose}）\n\n> pack.py が機械的に組み立てた。注記の無い原文（source/）は、次の話の原文（時系列の照合用。注記つき原文が無いとき）を除いて含まない。")
     led = read(m / "00_決定台帳.md")
     if "## 未決" in led:
         out.append("<!-- materials/00_決定台帳.md「未決」 -->\n# 未決（ユーザーの判断待ち。決まるまで推敲で新しく使わない。かかる話では設計書で諮る）\n" + led[led.index("## 未決"):].split("\n", 1)[1])
@@ -250,7 +236,7 @@ def main():
                    + lint_note + "\n\n" + plan)
     if annotated:
         out.append(f"<!-- annotated/{ep}.md（注記つき原文） -->\n" + annotated)
-    # 次の話の原文（時系列の照合用。U-211）：加筆で作った過去の出来事・状態（「一度乗った」「既に会った」など）が、
+    # 次の話の原文（時系列の照合用）：加筆で作った過去の出来事・状態（「一度乗った」「既に会った」など）が、
     # 後の話の原文の時系列（「真新しい船」「初めて乗る」など）と食い違わないかを、設計・推敲・校閲で照らす
     if a.purpose in ("plan", "draft", "review"):
         after = order[pos + 1:pos + 2]
@@ -258,7 +244,7 @@ def main():
             nk = f"{x:03d}{sfx}"
             nt = read(work / f"annotated/ep{nk}.md") or read(work / f"source/ep{nk}.md")
             if nt:
-                out.append(f"<!-- 次の話 ep{nk} の原文（時系列の照合用。U-211） -->\n"
+                out.append(f"<!-- 次の話 ep{nk} の原文（時系列の照合用） -->\n"
                            "> **推敲の土台にしない。** 誰が・いつ・何を初めてしたか、物がいつ届き誰が使ったか、の時系列の照合にだけ使う。"
                            "この話の加筆で作る過去の出来事・状態が、ここに書かれた後の話の出来事と食い違うなら、加筆の方を直す"
                            "（原文の誤りで注記が直すもの〈語・呼称・年齢など〉は正としない）\n\n" + nt)

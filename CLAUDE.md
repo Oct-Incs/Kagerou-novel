@@ -51,7 +51,7 @@
 python3 core/scripts/lint.py works/youen-no-fujigimi/drafts/ep001.md --work works/youen-no-fujigimi   # 文体＋語彙の照合
 python3 core/scripts/lint.py --plan --work works/youen-no-fujigimi works/youen-no-fujigimi/plans/ep001.md
 python3 core/scripts/vocab.py works/youen-no-fujigimi --candidates <ファイル>   # 未登録の語（語彙審査へ）
-python3 core/scripts/pack.py works/youen-no-fujigimi ep001 [--for plan|draft|review]
+python3 core/scripts/pack.py works/youen-no-fujigimi ep001 [--for annotate|plan|draft|review]   # annotate は Step0 の独立注記の段だけ
 python3 core/scripts/state.py works/youen-no-fujigimi ep001 [--apply]
 python3 core/scripts/annotate.py works/youen-no-fujigimi ep001   # 注記つき原文（機械の段）
 python3 core/scripts/routecheck.py works/youen-no-fujigimi      # 決定台帳の経路検査
