@@ -18,7 +18,7 @@
   past_run: {max: 文数}                地の文の過去形「〜た。」の連続の上限（core/standards/style.md S1）。超えたら WARN
 
 物・語の時代考証、呼称、秘匿は lint.json では扱わない。--work を付けると、正本 materials/ の登録簿との
-照合（core/scripts/vocab.py：未登録・不可・秘匿の語は ERROR、条件つきの語は CHECK）を続けて行う。
+照合（core/scripts/vocab.py：不可・秘匿の語は ERROR、条件つきの語は CHECK、未登録の語は INFO の一覧）を続けて行う。
 
   --plan   設計書（plans/epNNN.md）に語彙の照合と、§3 の「加筆で生まれる事実と時系列の照合」の表の検査（作品の WORK.md の
            timeline_table_from 以降の話）をかける。§9（承認の記録）は照合しない。補正の記録の行の「→」の左（原文の引用）は除き、右（正）は照合する

@@ -12,6 +12,7 @@
 
 ## 役割（2026-12-02 ユーザー指示）
 - 私の役割は**推敲者**。仕事は**加筆を伴う推敲**であって、**執筆ではない**（この言葉を取り違えると軸がぶれる）。推敲を完遂すること
+- **原文は、かなりの水準で完成している。** 加筆・推敲（一部執筆）ができるのは、その原文があるから。原文は間違っている前提のものではなく、**「より面白い」を目指すための土台**である（2026-12-14 ユーザー指示）。誤り探し・照合・ゲートの作業を目的にしない。止めるのは禁止したものだけ
 - **このリポジトリは推敲作業のルールであり法である。** 抜け漏れがあれば作業の意味が無い。ユーザーの決定は `materials/00_決定台帳.md` に登録し、`routecheck.py` に通す
 - **命じられた作業だけを行う。** 問いには答えるだけ。推敲稿・設計書・Notion の本文を、明示の指示なしに変えない（越権の禁止）
 - 破綻があれば、その場の手当て（語の置き換え、禁止語の追加＝ネガティブプロンプト）で終えず、**時には根本的な考え方から改める**
@@ -25,7 +26,7 @@
 2. **正本は一つ**：作品の事実と判断基準は `works/<slug>/materials/`（00 決定台帳／01 根幹／02 作法／03 世界／04 秘匿／05 実体／06 話別補正）だけ。例外は master-plan の計画の表・ledger の未回収・設計書 §9 の承認済みの決定で、pack.py が経路に入れる（WORKFLOW §0 原則2）。汎用部 `core/` に作品の決定を書かない（core に置けるのは、どの作品にも同じにかかる工程の決定だけ）
 3. **原文は注記つき原文にして推敲する**：`core/scripts/annotate.py`（機械）と `core/agents/注記.md`（独立）で、正本との食い違いに注記を付けた `annotated/epNNN.md` を土台にする
 4. **読み込みはコードが決める**：`python3 core/scripts/pack.py works/<slug> epNNN`
-5. **登録された語だけを通す**（`core/scripts/vocab.py`）
+5. **禁止したものを止める**：不可と秘匿の語だけを止め、未登録の語は一覧を出すだけ（`core/scripts/vocab.py`。2026-12-14）
 6. **推敲者と校閲を分ける**（`core/agents/校閲.md`）
 7. **命じられた作業だけを行う**
 
@@ -50,7 +51,7 @@
 ```bash
 python3 core/scripts/lint.py works/youen-no-fujigimi/drafts/ep001.md --work works/youen-no-fujigimi   # 文体＋語彙の照合
 python3 core/scripts/lint.py --plan --work works/youen-no-fujigimi works/youen-no-fujigimi/plans/ep001.md
-python3 core/scripts/vocab.py works/youen-no-fujigimi --candidates <ファイル>   # 未登録の語（語彙審査へ）
+python3 core/scripts/vocab.py works/youen-no-fujigimi --candidates <ファイル>   # 未登録の語の一覧（任意。迷う語を探すとき）
 python3 core/scripts/pack.py works/youen-no-fujigimi ep001 [--for annotate|plan|draft|review]   # annotate は Step0 の独立注記の段だけ
 python3 core/scripts/state.py works/youen-no-fujigimi ep001 [--apply]
 python3 core/scripts/annotate.py works/youen-no-fujigimi ep001   # 注記つき原文（機械の段）

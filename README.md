@@ -16,7 +16,7 @@ core/                    汎用部（どの作品にも使う）
     routecheck.py        決定台帳の経路検査（ユーザーの決定が正本に書かれ、推敲の経路に載っているか）
     pack.py              読み込みパック（何を読むかをコードが決める。routecheck・Step0 が通らなければ動かない）
     annotate.py          注記つき原文（原文の語を正本の登録簿と照合して注記する。Step0 の機械の段）
-    vocab.py             語彙の照合（登録された語だけを通す）
+    vocab.py             語彙の照合（不可・秘匿の語を止める。未登録の語は一覧だけ）
     state.py             承認された話の状態の変化・知ったことを実体カードへ反映
     lint.py              文体の機械チェック＋語彙の照合
     notion_publish.py / notion_diff.py  Notion への掲載と差分の取り込み

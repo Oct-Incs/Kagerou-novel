@@ -227,7 +227,7 @@ def file_sha(f):
 
 def review_gate(work, key):
     """承認の後の工程（state.py --apply・notion_publish.py）に入る前の関門。
-    1. 推敲稿が lint で ERROR 0（不可・未登録・開示前の秘匿の語が無い）
+    1. 推敲稿が lint で ERROR 0（不可・開示前の秘匿の語が無い）
     2. 監査の記録 reviews/epNNN.md が result: pass で、「## 1-3. 原文との対応」の表が、原文の全段落（〔段N〕）を
        一つ残らず覆う（推敲が執筆になっていないことの記録。表の各行の扱いと、削った・加筆したの根拠）"""
     import subprocess
@@ -242,7 +242,7 @@ def review_gate(work, key):
     lr = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "lint.py"), str(d), "--work", str(work)],
                         capture_output=True, text=True)
     if lr.returncode != 0:
-        return f"推敲稿の lint に ERROR がある（不可・未登録・秘匿の語。直してから）"
+        return f"推敲稿の lint に ERROR がある（不可・秘匿の語。直してから）"
     p = work / f"reviews/ep{key}.md"
     if not p.exists():
         return f"監査の記録 reviews/ep{key}.md が無い"

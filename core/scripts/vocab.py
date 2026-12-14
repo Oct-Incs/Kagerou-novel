@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """語彙の照合：本文・設計書の語を、作品の正本（materials/）の登録簿と照らす。
 
-禁止語の列挙ではなく、**登録された語だけを通す**（ポジティブな登録簿）。
-未知の誤り（竜骨・甲板のような、誰もまだ禁止語に足していない語）も「未登録」として止まる。
+**禁止した語を止める**（不可の語と、開示前の秘匿の語は ERROR。条件つきの語は CHECK で校閲が用法を確かめる）。
+未登録の語は止めない。一覧（INFO）を出すだけで、推敲者が一読し、時代に合わない語を見つけたときだけ不可に登録する
+（2026-12-14 ユーザー決定。それまでの「登録された語だけを通す」は、原文の普通の語まで毎話数百語を審査させ、推敲の手を止めていた）。
 
 使い方:
   python3 core/scripts/vocab.py works/<slug> FILE... [--ep N]
-      未登録・不可・秘匿の語があれば ERROR（終了コード1）。条件つきの語は CHECK（校閲が用法を確かめる）
+      不可・秘匿の語があれば ERROR（終了コード1）。条件つきの語は CHECK（校閲が用法を確かめる）。未登録の語は INFO の一覧だけ
   python3 core/scripts/vocab.py works/<slug> --candidates FILE... > 候補.tsv
-      未登録の語を、出現数と文脈つきで書き出す（語彙審査エージェントへ渡す）
+      未登録の語を、出現数と文脈つきで書き出す（一覧を見て時代に合わない語を探すときの補助。必須の工程ではない）
   python3 core/scripts/vocab.py works/<slug> --merge 審査結果.tsv
       審査済みの語のうち、確度「確」で分類が一般のものだけを materials/語彙/一般語.tsv に足す。
       確度「要」の語と、分野の語・固有名は足さずに「保留」として示す（推敲者が確かめ、03_世界・05_実体へ）
@@ -319,13 +320,10 @@ def main():
         u, bad, cond, sec, ctx = reg.check(_txt, ep)
         print(f"## {f}（語彙の照合{'・設計書' if a.plan else ''}）")
         if a.plan:
-            # 「」『』の中は本文に入る台詞・語・書名：未登録と秘匿は ERROR。その外（設計の説明）は INFO
+            # 「」『』の中は本文に入る台詞・語・書名：秘匿は ERROR。その外（設計の説明）は INFO
             quoted = "\n".join(re.findall(r"「([^」\n]*)」|『([^』\n]*)』", _txt) and [x or y for x, y in re.findall(r"「([^」\n]*)」|『([^』\n]*)』", _txt)])
             _q = reg.check(quoted, ep) if quoted else (Counter(), Counter(), Counter(), Counter(), {})
             uq, secq = _q[0], _q[3]
-            meta = [w for w in u if w not in uq]
-            if meta:
-                print(f"- [INFO] 設計の説明の未登録の語 {len(meta)}種（本文に入れる前に登録する）：" + "、".join(meta[:30]))
             sec_meta = [w for w in sec if w not in secq]
             if sec_meta:
                 print(f"- [INFO] 「」の外の秘匿の語（設計の指示では可。本文に出さない）：" + "、".join(sec_meta))
@@ -336,14 +334,13 @@ def main():
         for w, c in sec.most_common():
             print(f"- [ERROR] 秘匿「{w}」{c}回：開示は" + (f"第{reg.secret[w][0]}話" if reg.secret[w][0] < 10 ** 6 else "未定") + "（04_秘匿.md）")
         if u:
-            print(f"- [ERROR] 未登録の語 {len(u)}種：" + "、".join(f"{w}×{c}" for w, c in u.most_common()))
-            print("  → 正本（03_世界の語彙／語彙/一般語.tsv／実体カード）に登録してから使う。審査は --candidates で")
+            print(f"- [INFO] 未登録の語 {len(u)}種（止めない。一読して、時代に合わない語があれば不可に登録する）：" + "、".join(f"{w}×{c}" for w, c in u.most_common(60)) + ("…" if len(u) > 60 else ""))
         for w, c in cond.most_common():
             v = reg.terms[w]
             print(f"- [CHECK] 条件「{w}」{c}回：{v[1]}")
-        if not (bad or sec or u):
-            print("- [INFO] 未登録・不可・秘匿の語なし")
-        failed = failed or bool(bad or sec or u)
+        if not (bad or sec):
+            print("- [INFO] 不可・秘匿の語なし")
+        failed = failed or bool(bad or sec)
         print()
     sys.exit(1 if failed else 0)
 

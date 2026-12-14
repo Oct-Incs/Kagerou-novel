@@ -5,7 +5,7 @@
   python3 core/scripts/annotate.py works/<slug> epNNN
 出力: works/<slug>/annotated/epNNN.md
   - 原文の本文はそのまま残し（推敲の土台）、語の直後に注記を付ける:
-      〔不可→代替〕  〔条件：用法〕  〔未登録〕  〔秘匿：第N話まで出さない〕
+      〔不可→代替〕  〔条件：用法〕  〔秘匿：第N話まで出さない〕（未登録の語は印を付けず、数だけ示す）
   - 末尾に「独立注記」の節を空けておく。独立エージェント（core/agents/注記.md）が、語では拾えない像・事実・呼称の食い違いを書き足す
 既にファイルがあり「## 独立注記」に書き込みがあれば、その節は残して機械の段だけ作り直す。
 """
@@ -50,7 +50,7 @@ def note_for(run, after):
         for w in bad:
             counts["不可"] += 1
             notes.append(f"〔不可「{w}」→{reg.terms[w][1]}〕")
-        return "".join(notes) + "〔未登録〕"
+        return "".join(notes)   # 未登録は数えるだけで、本文に印を付けない（止めない。2026-12-14 ユーザー決定）
     for p in seg:
         v = reg.terms.get(p)
         if v and v[0] == "不可":
@@ -84,7 +84,7 @@ def note_single(w):
         return f"〔条件「{w}」〕"
     if not v and KATA.fullmatch(w):
         counts["未登録"] += 1
-        return "〔未登録〕"
+        return ""
     return ""
 
 
@@ -128,7 +128,7 @@ source: source/{ep}.md
 
 > 推敲の土台。原文の本文はそのまま。注記は正本（materials/）との照合の結果で、推敲ではすべて正本に沿って直す。
 > 機械の注記：不可 {counts['不可']}／条件 {counts['条件']}／未登録 {counts['未登録']}／秘匿 {counts['秘匿']}
-> 未登録が 0 でない限り、設計に進まない（語彙審査を経て正本に登録する）。
+> 未登録の語は止めない（本文に印を付けず、数だけ示す）。時代に合わない語に気づいたら、不可に登録する。
 > 照合の指紋：{fingerprint(work, n, _key)}（原文・語彙の登録簿・06 の当該話の行から。変われば pack.py が「注記が古い」で止める）
 
 """

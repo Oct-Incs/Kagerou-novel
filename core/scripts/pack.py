@@ -19,10 +19,9 @@
   次の話    : （plan・draft・review）次の話の原文。時系列の照合用で、推敲の土台にしない。注記つき原文があればそれ、
               無ければ source/（注記の無い原文を入れる唯一の例外）
   --for plan では master-plan の全体も入れる。設計書が未作成でもよい。
-関門      : 停止中（WORK.md の halted）・routecheck の不合格・Step0 の未了（注記つき原文が無い、
-              原文に今の登録簿で未登録の語がある、独立注記が未記入、独立注記に［未登録］がある）のときは出さない。
---for annotate は Step0 の独立の段（注記エージェント）専用：独立注記の関門だけを外す
-              （停止・routecheck・注記つき原文の有無・未登録の関門は残る。未登録は Step0 の登録の段で 0 にしてから）。
+関門      : 停止中（WORK.md の halted）・routecheck の不合格・Step0 の未了（注記つき原文が無い・古い、独立注記が未記入）
+              のときは出さない。未登録の語と、独立注記の［未登録］は止めない（パックの頭に一覧として出す）。
+--for annotate は Step0 の独立の段（注記エージェント）専用：独立注記の関門だけを外す。
 """
 import argparse
 import re
@@ -109,12 +108,6 @@ def main():
     elif not annotated:
         gate.append(f"注記つき原文 annotated/{ep}.md が無い（Step0 の機械の段：annotate.py）")
     else:
-        # 未登録は、注記を作った時の数ではなく、今の登録簿で原文をその場で照らし直して数える（登録簿の変化に追随する）
-        src = read(work / f"source/{ep}.md")
-        from vocab import Registry as _R
-        unreg_now = len(_R(work).check(src)[0]) if src else 0
-        if unreg_now > 0:
-            gate.append(f"原文に、今の登録簿で未登録の語が {unreg_now} 種ある（語彙審査を経て正本へ登録し、annotate.py をやり直す）")
         from law import fingerprint
         fp = re.search(r"照合の指紋：([0-9a-f]+)", annotated)
         if not fp or fp.group(1) != fingerprint(work, n, _key):
@@ -125,7 +118,7 @@ def main():
                 gate.append("注記つき原文の「独立注記」が未記入（Step0 の独立の段：pack.py --for annotate を注記エージェントに渡す）")
             n_unreg_ind = len(re.findall(r"^- \[未登録\]", ind, flags=re.M))
             if n_unreg_ind:
-                gate.append(f"独立注記に［未登録］が {n_unreg_ind} 件ある（正本へ登録して、独立注記のその行を「登録済み」に直す）")
+                warns.append(f"独立注記に［未登録］が {n_unreg_ind} 件ある（止めない。設定として要るものだけ正本に足し、新設定なら相談に回す）")
     if gate:
         sys.exit("[pack] Step0 が済んでいない。推敲の工程に進まない：\n- " + "\n- ".join(gate))
     if a.purpose in ("draft", "review") and not plan:
