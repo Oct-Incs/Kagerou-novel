@@ -224,8 +224,35 @@ def main():
         ratio = sum(len(d) for d in dialogue) / max(1, len(flat))
         infos.append(f"台詞比率 {ratio:.0%}")
 
+        # 台詞の感情の記号（止めない。CHECK の一覧。校閲が一つずつ確かめる）
+        # 記号は「声」を書く：問いの形で終わるのに「？」の無い台詞と、叫びの形で終わるのに「！」の無い台詞を拾う。
+        # 「？」を付けないのは、反語・独り言/自問・余韻を残す問い・突き放す問いの四つに限る（作品の 02_作法/style.md §2-2）
+        checks = []
+        q_end = re.compile(r"(か|かな|のか|ものか|とは|は|どうだ|なんだ|何だ|どこだ|誰だ|なぜだ|どうした|どうする|いかに|いかが|如何)$")
+        q_word = re.compile(r"(何|なに|なん|どう|どこ|誰|なぜ|何故|いつ|いくつ|いかが|どれ|どちら|いずこ)")
+        no_q, no_ex = [], []
+        for _ln, _l in enumerate(Path(f).read_text(encoding="utf-8").split("\n"), 1):
+            for _d in re.findall(r"「([^」]*)」", _l):
+                _d = re.sub(r"『[^』]*』", "", _d).strip()
+                if not _d or re.search(r"[？！?!]$", _d):
+                    continue
+                _last = re.split(r"[。？！?!]", _d.rstrip("。"))[-1].strip()
+                _core = _last.rstrip("…").strip()
+                if not _core:
+                    continue
+                if q_end.search(_core) or q_word.search(_core):
+                    no_q.append(f"{_ln}行「{_core[-20:]}」")
+                elif re.search(r"(っ|ぅ|ぁ|ぉ)$", _core):
+                    no_ex.append(f"{_ln}行「{_core[-20:]}」")
+        if no_q:
+            checks.append(f"台詞の記号：問いの形で終わるのに「？」の無い台詞 {len(no_q)}件（答えを求めて声が上がる問いなら「？」。付けないのは反語・独り言/自問・余韻を残す問い・突き放す問いだけで、どれかを一つ言えること）："
+                          + "、".join(no_q))
+        if no_ex:
+            checks.append(f"台詞の記号：叫びの形で終わるのに「！」の無い台詞 {len(no_ex)}件（声が強く大きくなるなら「！」）："
+                          + "、".join(no_ex))
+
         print(f"## {f}")
-        for tag, lst in (("ERROR", errs), ("WARN", warns), ("INFO", infos)):
+        for tag, lst in (("ERROR", errs), ("WARN", warns), ("CHECK", checks), ("INFO", infos)):
             for x in lst:
                 print(f"- [{tag}] {x}")
         print()
